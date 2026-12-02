@@ -1,0 +1,39 @@
+# Your Tasks (beginner guide)
+
+Split of work: **I write the code in small parts; you do the things only you can do** (accounts, running Docker, trying the app, and learning what each part does). Every part ends with a "Learn" box. Write those answers in your own words in `SKILL.md`; that file is what makes this project yours in an interview.
+
+## Part 0: Foundation (DONE by me, needs 3 things from you)
+Built: Next.js + TypeScript app, Postgres via Docker, Prisma schema (users, orgs, memberships, invitations, audit log), `/api/health`, a first test, and a CI pipeline.
+
+**You do:**
+1. Open **Docker Desktop** and wait until it says "Engine running". (Not running yet, so the database could not start.)
+2. In a terminal in this folder run, one at a time:
+   ```powershell
+   docker compose up -d
+   npx prisma migrate dev --name init
+   npm run dev
+   ```
+3. Open http://localhost:3000/api/health. You should see `{"status":"ok","db":"up"}`.
+4. Make a free **GitHub** account (if you don't have one), create an empty repo named `orgforge`, and tell me the URL. CI runs there.
+
+**Learn (write 2-3 lines each in SKILL.md):**
+- What is a container, and why use Docker for the database?
+- What is a migration, and why not edit tables by hand?
+- What does `npm test` / `npm run lint` / `npm run typecheck` each catch?
+
+## Upcoming parts (I build, you try and answer)
+| Part | I build | You do | Learn |
+|---|---|---|---|
+| 1 Auth | Sign up / sign in (email + Google) | Create a Google OAuth test client (I'll give steps) | Password hashing, sessions vs tokens |
+| 2 Orgs + RBAC | Create org, switcher, `can()` | Click through as Owner/Admin/Member | Why one permission function |
+| 3 Tenant isolation | Scoped queries + Postgres RLS + tests | Try to break it (I'll show how) | PDF question 2 |
+| 4 Invites | Signed expiring links + email | Make a free **Resend** account, give me the API key via `.env` (never paste it in chat) | Tokens, hashing, expiry |
+| 5 Plans + metering | Limits, usage dashboard | Hit a limit on purpose | Atomic counters, race conditions |
+| 6 Billing | Razorpay test checkout + webhooks | Make a free **Razorpay** account, enable test mode, add keys to `.env` | PDF questions 1 and 3 |
+| 7 Audit + hardening | Audit log, rate limits, validation | Review the log | Defence in depth |
+| 8 Ship | Deploy to Vercel + Neon, demo video | Make **Vercel** and **Neon** accounts; record the demo | Env vars, production vs dev |
+
+## Ground rules
+- Secrets (API keys, passwords) go only in `.env`, never in chat and never in git. Razorpay stays in **test mode**: no real money.
+- After each part: run `npm run lint && npm run typecheck && npm test`. All green before moving on.
+- Don't skip the Learn boxes. If you can't explain a part, ask me and I'll explain it before we continue.
