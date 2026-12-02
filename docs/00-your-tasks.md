@@ -37,3 +37,19 @@ Built: Next.js + TypeScript app, Postgres via Docker, Prisma schema (users, orgs
 - Secrets (API keys, passwords) go only in `.env`, never in chat and never in git. Razorpay stays in **test mode**: no real money.
 - After each part: run `npm run lint && npm run typecheck && npm test`. All green before moving on.
 - Don't skip the Learn boxes. If you can't explain a part, ask me and I'll explain it before we continue.
+
+---
+
+## Part 1: Email + password auth (DONE by me)
+Built: `/signup`, `/login`, protected `/dashboard`, bcrypt hashing, Zod validation, Auth.js (JWT session). Google sign-in is deferred to a later part.
+
+**You do:**
+1. With `npm run dev` running, open http://localhost:3000/signup and create an account. You should land on the dashboard.
+2. Click Log out, then log in again. Try a wrong password and a duplicate signup; read the error messages.
+3. Open http://localhost:3000/dashboard in a private window; you should be sent to /login.
+4. Optional: run `npm run db:studio` and look at the `User` table. Confirm `passwordHash` is not your real password.
+
+**Learn (write in SKILL.md):**
+- Why hash passwords instead of encrypting them? What does the salt do?
+- The PDF asks: why refresh tokens instead of one long-lived JWT? (We use a JWT session now; think about what we would change for short-lived access tokens.)
+- Why does login return the same error for "no such email" and "wrong password"?
