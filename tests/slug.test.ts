@@ -1,3 +1,4 @@
+/** Tests for lib/slug.ts (turning names into URL-friendly text). */
 import { describe, expect, it } from "vitest";
 import { slugify } from "@/lib/slug";
 

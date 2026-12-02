@@ -8,6 +8,44 @@ repo:
 live:
 ---
 
+# Learn log (YOUR answers, in your own words)
+Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask Claude to explain that topic first. Hints are only nudges.
+
+## Part 0: Foundation
+- Q: What is a container, and why use Docker for the database?
+  A:
+  (hint: think "same database on every machine, no manual install")
+- Q: What is a migration, and why not edit tables by hand?
+  A:
+  (hint: history of changes, repeatable on another machine/production)
+- Q: What does `npm test`, `npm run lint` and `npm run typecheck` each catch?
+  A:
+  (hint: behaviour bugs / style and suspicious code / wrong types)
+
+## Part 1: Auth
+- Q: Why hash passwords instead of encrypting them? What does the salt do?
+  A:
+  (hint: one-way; can the company read passwords back? what if two users share one?)
+- Q: Why use refresh tokens instead of one long-lived JWT? (PDF question 1)
+  A:
+  (hint: what happens if a long-lived token is stolen? where is each stored?)
+- Q: Why does login give the same error for "no such email" and "wrong password"?
+  A:
+  (hint: what could an attacker learn from different messages?)
+
+## Part 2: Organisations and roles
+- Q: Why put every permission rule in ONE function (`can`) instead of checking roles in each page?
+  A:
+  (hint: change one rule in one place; one place to test)
+- Q: The active org is stored in a cookie. Why do we still check the database on every request?
+  A:
+  (hint: can a user edit their own cookie?)
+- Q: Why create the org, the owner membership and the audit log inside one transaction?
+  A:
+  (hint: what if the server crashed between step 1 and step 2?)
+
+---
+
 # 1. What this project is
 <Two sentences: to a non-technical friend, then to an engineer.>
 

@@ -1,26 +1,136 @@
+/**
+ * The dashboard, served at /dashboard. A SERVER component: it runs on the
+ * server, talks to the database directly, and sends finished HTML to the browser.
+ *
+ * Shows: who is logged in, the organisations they belong to (with a switcher),
+ * the active organisation's member list, and a form to create a new org.
+ */
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
+import { prisma } from "@/lib/db";
+import { can } from "@/lib/rbac/permissions";
+import { getActiveOrg } from "@/lib/tenancy/active-org";
+import { createOrganization, switchOrganization } from "./actions";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  // In recent Next.js versions, searchParams is a Promise.
+  searchParams: Promise<{ error?: string }>;
+}) {
+  // Protect the page: no session -> go to login.
   const session = await auth();
   if (!session?.user) redirect("/login");
+  const { error } = await searchParams;
+
+  // All orgs this user belongs to (for the switcher).
+  const memberships = await prisma.membership.findMany({
+    where: { userId: session.user.id, organization: { deletedAt: null } },
+    include: { organization: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+  // The org they are currently working in (null if they have none yet).
+  const active = await getActiveOrg(session.user.id);
+
+  // Member list: only load it if this role is allowed to see it.
+  // Note the `where: organizationId` - we only ever read the ACTIVE org's rows.
+  const members =
+    active && can(active.role, "org:view")
+      ? await prisma.membership.findMany({
+          where: { organizationId: active.org.id },
+          include: { user: { select: { name: true, email: true } } },
+          orderBy: { createdAt: "asc" },
+        })
+      : [];
+
+  const card = "rounded border border-gray-300 p-4 space-y-3";
 
   return (
-    <main className="mx-auto mt-24 max-w-xl space-y-4">
-      <h1 className="text-2xl font-semibold">
-        Welcome, {session.user.name ?? session.user.email}
-      </h1>
-      <p className="text-sm text-gray-600">
-        You are signed in. Organisations come next.
-      </p>
-      <form
-        action={async () => {
-          "use server";
-          await signOut({ redirectTo: "/login" });
-        }}
-      >
-        <button className="rounded border px-3 py-2">Log out</button>
-      </form>
+    <main className="mx-auto mt-16 max-w-2xl space-y-6 px-4 pb-16">
+      <header className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">
+          Welcome, {session.user.name ?? session.user.email}
+        </h1>
+        {/* Inline server action: logs out then goes to /login. */}
+        <form
+          action={async () => {
+            "use server";
+            await signOut({ redirectTo: "/login" });
+          }}
+        >
+          <button className="rounded border px-3 py-2">Log out</button>
+        </form>
+      </header>
+
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
+
+      {/* ---- Active organisation + members ---- */}
+      {active ? (
+        <section className={card}>
+          <h2 className="text-lg font-semibold">
+            {active.org.name}{" "}
+            <span className="text-sm font-normal text-gray-500">
+              you are {active.role} · plan: {active.org.planKey}
+            </span>
+          </h2>
+          <ul className="divide-y text-sm">
+            {members.map((m) => (
+              <li key={m.id} className="flex justify-between py-2">
+                <span>{m.user.name ?? m.user.email}</span>
+                <span className="text-gray-500">{m.role}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="text-gray-600">
+          You are not in any organisation yet. Create one below.
+        </p>
+      )}
+
+      {/* ---- Switcher: one small form (button) per org ---- */}
+      {memberships.length > 1 && (
+        <section className={card}>
+          <h2 className="font-semibold">Switch organisation</h2>
+          <div className="flex flex-wrap gap-2">
+            {memberships.map((m) => (
+              <form key={m.id} action={switchOrganization}>
+                <input type="hidden" name="orgId" value={m.organizationId} />
+                <button
+                  className={`rounded border px-3 py-1 text-sm ${
+                    m.organizationId === active?.org.id
+                      ? "bg-black text-white"
+                      : ""
+                  }`}
+                >
+                  {m.organization.name}
+                </button>
+              </form>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ---- Create a new organisation ---- */}
+      <section className={card}>
+        <h2 className="font-semibold">Create a new organisation</h2>
+        <form action={createOrganization} className="flex gap-2">
+          <input
+            name="name"
+            required
+            placeholder="Organisation name"
+            className="flex-1 rounded border border-gray-300 px-3 py-2 text-black"
+          />
+          <button className="rounded bg-black px-3 py-2 text-white">
+            Create
+          </button>
+        </form>
+      </section>
     </main>
   );
 }

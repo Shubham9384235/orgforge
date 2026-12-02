@@ -1,3 +1,11 @@
+/**
+ * One form component used for BOTH the login and signup pages.
+ * `mode` decides which fields and text to show.
+ *
+ * "use client" (first line) = this code runs in the BROWSER, because it needs
+ * interactivity (typing, clicking, showing errors). Server components, by
+ * contrast, run only on the server.
+ */
 "use client";
 
 import { useState } from "react";
@@ -6,17 +14,22 @@ import { useRouter } from "next/navigation";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // State = values that, when changed, make React redraw the form.
+  const [error, setError] = useState<string | null>(null); // message to show
+  const [busy, setBusy] = useState(false); // true while waiting for the server
 
+  // Runs when the user presses the submit button.
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+    e.preventDefault(); // stop the browser's default full-page form submit
     setError(null);
     setBusy(true);
+
+    // Read what the user typed.
     const form = new FormData(e.currentTarget);
     const email = String(form.get("email"));
     const password = String(form.get("password"));
 
+    // Signup only: first create the account via our API.
     if (mode === "signup") {
       const res = await fetch("/api/register", {
         method: "POST",
@@ -24,12 +37,15 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         body: JSON.stringify({ name: form.get("name"), email, password }),
       });
       if (!res.ok) {
+        // Show the server's message (e.g. "Email already registered").
         setError((await res.json()).error ?? "Something went wrong");
         setBusy(false);
         return;
       }
     }
 
+    // Both modes: log in. For signup this logs the new user in right away.
+    // redirect:false = we handle the result ourselves instead of Auth.js redirecting.
     const result = await signIn("credentials", {
       email,
       password,
@@ -40,10 +56,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       setError("Invalid email or password");
       return;
     }
+    // Success: go to the dashboard. refresh() makes server components
+    // re-run so they see the new logged-in session.
     router.push("/dashboard");
     router.refresh();
   }
 
+  // Tailwind CSS classes reused by every input (rounded border, padding...).
   const input = "w-full rounded border border-gray-300 px-3 py-2 text-black";
   return (
     <form
@@ -53,6 +72,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <h1 className="text-2xl font-semibold">
         {mode === "login" ? "Log in" : "Create your account"}
       </h1>
+      {/* The name field only exists on the signup form. */}
       {mode === "signup" && (
         <input name="name" placeholder="Name" required className={input} />
       )}
@@ -70,17 +90,20 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         required
         className={input}
       />
+      {/* role="alert" makes screen readers announce the error. */}
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}
+      {/* Disabled while busy so users cannot double-submit. */}
       <button
         disabled={busy}
         className="rounded bg-black px-3 py-2 text-white disabled:opacity-50"
       >
         {busy ? "Please wait..." : mode === "login" ? "Log in" : "Sign up"}
       </button>
+      {/* Link to the other page. */}
       <a
         className="text-sm underline"
         href={mode === "login" ? "/signup" : "/login"}

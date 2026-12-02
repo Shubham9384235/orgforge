@@ -1,15 +1,19 @@
+# Runs a local PostgreSQL database in a Docker container.
+# Start it:  docker compose up -d     Stop it:  docker compose down
+# (Your data survives restarts because of the "pgdata" volume below.
+#  To wipe the data completely:  docker compose down -v )
 services:
   db:
-    image: postgres:16
-    environment:
+    image: postgres:16 # official Postgres, version 16
+    environment: # the first-run setup of the database
       POSTGRES_USER: orgforge
-      POSTGRES_PASSWORD: orgforge
+      POSTGRES_PASSWORD: orgforge # fine for LOCAL development only
       POSTGRES_DB: orgforge
     ports:
-      - "5432:5432"
+      - "5432:5432" # makes the DB reachable at localhost:5432 (matches DATABASE_URL in .env)
     volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
+      - pgdata:/var/lib/postgresql/data # keeps data on disk between restarts
+    healthcheck: # Docker checks every 5s that Postgres is really ready
       test: ["CMD-SHELL", "pg_isready -U orgforge"]
       interval: 5s
       retries: 10

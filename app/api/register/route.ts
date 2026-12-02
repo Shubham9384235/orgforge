@@ -1,9 +1,20 @@
+/**
+ * Sign-up endpoint: POST /api/register
+ *
+ * Receives { name, email, password } as JSON, creates the user, and returns:
+ *   201 = created, 400 = invalid input, 409 = email already taken.
+ * (The browser then logs the new user in using Auth.js, see auth-form.tsx.)
+ */
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { signupSchema } from "@/lib/validation";
 
 export async function POST(req: Request) {
+  // `.catch(() => null)` so a broken/empty body gives a clean 400, not a crash.
   const body = await req.json().catch(() => null);
+
+  // Validate on the SERVER even though the form also checks: anyone can call
+  // this URL directly without using our form.
   const parsed = signupSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json(
@@ -13,20 +24,24 @@ export async function POST(req: Request) {
   }
   const { name, email, password } = parsed.data;
 
+  // Friendly check: is this email already used?
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     return Response.json(
       { error: "Email already registered" },
-      { status: 409 },
+      { status: 409 }, // 409 = "Conflict"
     );
   }
 
   try {
     await prisma.user.create({
+      // We store the HASH, never the real password.
       data: { name, email, passwordHash: await hashPassword(password) },
     });
   } catch {
-    // Lost a race with a concurrent signup (unique constraint on email).
+    // Two people signing up with the same email at the exact same moment can
+    // both pass the check above. The database's UNIQUE rule on email stops
+    // the second one, and we land here. It is the real safety net.
     return Response.json(
       { error: "Email already registered" },
       { status: 409 },

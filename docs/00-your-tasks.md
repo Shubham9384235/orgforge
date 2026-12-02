@@ -53,3 +53,15 @@ Built: `/signup`, `/login`, protected `/dashboard`, bcrypt hashing, Zod validati
 - Why hash passwords instead of encrypting them? What does the salt do?
 - The PDF asks: why refresh tokens instead of one long-lived JWT? (We use a JWT session now; think about what we would change for short-lived access tokens.)
 - Why does login return the same error for "no such email" and "wrong password"?
+
+---
+
+## Part 2: Organisations and roles (DONE by me)
+Built: create an organisation, owner role, org switcher, member list, one `can()` permission function. Also: comments added to all code, `docs/04-build-journal.md` (full story), and your Learn questions now live in `SKILL.md` (top of the file).
+
+**You do:**
+1. Run `npm run dev`, log in, and create an organisation (e.g. "Acme"). The dashboard should say "you are OWNER · plan: free".
+2. Create a second organisation. A "Switch organisation" box appears; click between them.
+3. Try creating an org named "A" (one letter). You should see an error message.
+4. Optional: `npm run db:studio` and look at the `Organization`, `Membership` and `AuditLog` tables. Find your rows.
+5. Read `docs/04-build-journal.md`, then answer the Part 0, 1 and 2 questions in `SKILL.md` in your own words.

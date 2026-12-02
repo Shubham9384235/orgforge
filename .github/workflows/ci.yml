@@ -1,16 +1,20 @@
+# CI = Continuous Integration. GitHub runs these steps automatically on a
+# fresh machine every time you push code, so a broken change is caught
+# immediately (see the Actions tab of your repo for results).
 name: CI
-on: [push, pull_request]
+on: [push, pull_request] # run on every push and every pull request
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest # a fresh Linux machine provided by GitHub
     env:
+      # Needed so Prisma can start. (Tests so far do not touch the database.)
       DATABASE_URL: postgresql://orgforge:orgforge@localhost:5432/orgforge
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v4 # download our code
+      - uses: actions/setup-node@v4 # install Node.js
         with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
+      - run: npm ci # install exact dependency versions from package-lock.json
+      - run: npx prisma generate # build the typed database client
+      - run: npm run lint # style / common-mistake check
+      - run: npm run typecheck # TypeScript type check
+      - run: npm test # run all tests

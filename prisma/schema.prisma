@@ -1,3 +1,18 @@
+// =============================================================================
+// Database schema: every table (called a "model" in Prisma) is defined here.
+// After changing this file run:  npx prisma migrate dev --name <what-you-changed>
+// That creates a migration (SQL history file) and updates the real database.
+//
+// Reading guide:
+//   @id              = the primary key (unique id of the row)
+//   @default(cuid()) = auto-generate a random unique id
+//   @unique          = no two rows may have the same value
+//   String?          = the "?" means the value is optional (can be empty)
+//   @relation        = links this row to a row in another table
+//   onDelete: Cascade= deleting the parent also deletes these child rows
+//   @@index          = makes lookups on those columns fast
+// =============================================================================
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -6,35 +21,42 @@ datasource db {
   provider = "postgresql"
 }
 
+// The three roles inside an organisation. See lib/rbac/permissions.ts
+// for what each role is allowed to do.
 enum Role {
   OWNER
   ADMIN
   MEMBER
 }
 
+// A person who can log in. NOT tied to one organisation: one user can belong
+// to many organisations through "Membership".
 model User {
   id           String       @id @default(cuid())
-  email        String       @unique
+  email        String       @unique // always stored lowercase
   name         String?
-  passwordHash String?
+  passwordHash String? // bcrypt hash, never the real password (empty for future Google-only accounts)
   createdAt    DateTime     @default(now())
   memberships  Membership[]
 }
 
+// The "tenant": a company/team that uses the product. All business data
+// belongs to exactly one organisation.
 model Organization {
   id          String       @id @default(cuid())
   name        String
-  slug        String       @unique
-  ownerId     String
-  planKey     String       @default("free")
-  deletedAt   DateTime?
+  slug        String       @unique // url-friendly id, e.g. "acme-corp-a1b2c3"
+  ownerId     String // user who created it
+  planKey     String       @default("free") // free | pro | team (see docs/01-PRD.md)
+  deletedAt   DateTime? // soft delete: set a date instead of removing the row
   createdAt   DateTime     @default(now())
   memberships Membership[]
   invitations Invitation[]
   auditLogs   AuditLog[]
 }
 
-// Tenant table: carries organizationId
+// Links a User to an Organization with a Role ("Asha is ADMIN of Acme").
+// Tenant table: carries organizationId.
 model Membership {
   id             String       @id @default(cuid())
   organizationId String
@@ -44,11 +66,13 @@ model Membership {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([organizationId, userId])
-  @@index([userId])
+  @@unique([organizationId, userId]) // a person can be in an org only once
+  @@index([userId]) // fast "which orgs is this user in?"
 }
 
-// Tenant table. Only the hash of the token is stored.
+// A pending "join our team" email. Used in Part 4.
+// Tenant table. Only the HASH of the secret token is stored, so a database
+// leak cannot be used to accept invitations.
 model Invitation {
   id             String       @id @default(cuid())
   organizationId String
@@ -62,18 +86,20 @@ model Invitation {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 
-// Tenant table
+// A permanent record of important actions ("who did what, when").
+// Tenant table.
 model AuditLog {
   id             String       @id @default(cuid())
   organizationId String
-  actorId        String?
-  action         String
+  actorId        String? // who did it
+  action         String // e.g. "org.created"
   targetType     String?
   targetId       String?
-  metadata       Json?
+  metadata       Json? // any extra details
   ip             String?
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  // Fast "latest events for this org" queries.
   @@index([organizationId, createdAt(sort: Desc)])
 }

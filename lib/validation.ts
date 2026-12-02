@@ -1,7 +1,16 @@
+/**
+ * Input validation rules (Zod).
+ *
+ * Zod lets us describe "what valid input looks like" once, then check any data
+ * against it. Rule of thumb: validate everything that comes from outside
+ * (forms, URLs, webhooks) before using it.
+ */
 import { z } from "zod";
 
+/** Rules for creating an account. */
 export const signupSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(80),
+  // trim + lowercase so "  Bob@Mail.com " and "bob@mail.com" are the same user.
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
   password: z
     .string()
@@ -9,9 +18,20 @@ export const signupSchema = z.object({
     .max(72, "Password must be at most 72 characters"), // bcrypt ignores bytes past 72
 });
 
+/** Rules for logging in (looser: we only need something to compare). */
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(1),
 });
 
+/** Rules for creating an organisation. */
+export const createOrgSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Organisation name must be at least 2 characters")
+    .max(60, "Organisation name must be at most 60 characters"),
+});
+
+// A TypeScript type generated from the schema, so code and rules never drift apart.
 export type SignupInput = z.infer<typeof signupSchema>;
