@@ -186,6 +186,7 @@ You asked for code comments in beginner language everywhere, including the login
 | 11 | "Which orgs am I in?" could not work if membership was locked to one org | Split Membership policy into read (org OR own user) and write (org only) |
 | 12 | Prisma cannot generate RLS SQL | Generated the table SQL with `--create-only`, then appended the policies by hand before applying |
 | 13 | CI had no database, so the new tests would fail there | Added a Postgres service and `prisma migrate deploy` to the workflow |
+| 14 | **CI failed on every push** at the typecheck step: `Cannot find name 'LayoutProps'` (all three red runs on GitHub). It passed on your computer. | `LayoutProps` is a type Next.js *generates* into the `.next` folder. Your machine had that folder from running the dev server; a fresh CI machine does not ("works on my machine"). Fix: the `typecheck` script now runs `next typegen` first. I reproduced the failure by cloning the repo into a clean folder, then confirmed lint, typecheck and all 43 tests pass there. Lesson: always test in a clean clone, because CI is a clean clone. |
 
 **Honest limitations (also go in SKILL.md section 10)**
 - The `Organization` and `User` tables are not under RLS (they are not "owned" by one tenant). Code must not list organizations carelessly; only read them through the user's memberships.
