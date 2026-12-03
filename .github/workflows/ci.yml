@@ -34,6 +34,11 @@ jobs:
       - run: npm run lint # style / common-mistake check
       - run: npm run typecheck # TypeScript type check
       - run: npm test # run all tests (including tenant isolation)
+      # (Week 5) The production build has rules the dev server does not check
+      # (e.g. Cache Components needs a loading boundary on per-user pages).
+      - run: npm run build
+        env:
+          AUTH_SECRET: ci-only-not-a-real-secret-0123456789abcdef
 
   # (Week 5) End-to-end: a real browser clicks through the whole user journey
   # (sign up -> org -> invite -> limit -> upgrade with the fake provider -> audit).

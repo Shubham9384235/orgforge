@@ -189,3 +189,12 @@ No accounts needed. Try:
 3. **End-to-end test:** stop your own `npm run dev` first (or leave it: the test reuses a running server), then `npm run test:e2e`. Want to WATCH the browser click through? `npx playwright test --headed`.
 4. **GitHub:** after my push, open the Actions tab. There are now two jobs: `checks` and `e2e`. Tell me if `e2e` is red.
 5. **Learn:** read section 11 of the journal and answer the Week 5 questions in `SKILL.md`.
+
+## Week 5 (part 2): Deploy (IN PROGRESS: needs your accounts)
+
+Everything is in **`docs/05-deploy.md`**. In short:
+1. **Neon:** create the project (Singapore, Postgres 16), create the `orgforge_app` role with your own strong password, and write `.env.neon`. Then tell me "Neon ready" and I run the migrations and the safety check.
+2. **Resend:** rotate the key (the old one was exposed).
+3. **Vercel:** import the GitHub repo, add the 5 environment variables, deploy, add `AUTH_URL`, redeploy. Then tell me the URL and I smoke-test it.
+4. **Razorpay test mode:** after the site is live.
+Never paste passwords or keys into the chat: put them in `.env.neon` or Vercel's settings and just say "done".

@@ -188,6 +188,26 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
   A:
   (hint: the sign-up rate limit from Part 7)
 
+## Week 5: Deploying
+- Q: The app worked perfectly in `npm run dev` but `npm run build` failed. Why can development and production behave differently, and what did we add to CI because of it?
+  A:
+  (hint: Cache Components rules are checked at build time; Suspense / loading.tsx)
+- Q: What does loading.tsx do, and what is a "partial prerender"?
+  A:
+  (hint: static shell sent at once, per-user content streamed in)
+- Q: Why did sending emails "without awaiting" work locally but could fail on Vercel? What does after() change, and why is it still not enough on its own?
+  A:
+  (hint: serverless functions freeze after the response; the outbox + cron are the durable part)
+- Q: Why does the website get only DATABASE_URL and never the admin URL?
+  A:
+  (hint: least privilege; what could a bug or a leaked env var do with each?)
+- Q: Why must the app server and the database be in the same region?
+  A:
+  (hint: several round-trips per page, about 200 ms each between continents)
+- Q: What does `npm run db:check` prove that the tests on your laptop cannot?
+  A:
+  (hint: a different database, different default roles; is the app role really unable to bypass RLS THERE?)
+
 ---
 
 # 1. What this project is

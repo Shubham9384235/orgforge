@@ -10,6 +10,7 @@
  *   400 = unreadable message,  401 = signature wrong
  *   500 = we failed: Razorpay will retry later (we WANT that)
  */
+import { after } from "next/server";
 import { processWebhookRequest } from "@/lib/billing/webhook";
 import { processOutbox } from "@/lib/email/outbox";
 
@@ -24,9 +25,14 @@ export async function POST(req: Request) {
     eventIdHeader: req.headers.get("x-razorpay-event-id"),
   });
 
-  // Best effort: try to send queued emails right away. A failure here must not
-  // affect the answer to Razorpay (the cron job will retry them anyway).
-  if (status === 200) processOutbox({ limit: 5 }).catch(() => {});
+  // Best effort: try to send queued emails right away, AFTER answering Razorpay.
+  // `after()` matters on Vercel: a promise left running when the response is
+  // sent can be frozen and never finish; after() keeps the function alive for
+  // it. Still best effort: if it fails, the emails stay in the outbox and the
+  // cron job sends them later (the outbox is the durable part).
+  if (status === 200) {
+    after(() => processOutbox({ limit: 5 }).catch(() => {}));
+  }
 
   return Response.json({ outcome }, { status });
 }

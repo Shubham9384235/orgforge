@@ -510,5 +510,51 @@ Playwright drives a real Chromium through the whole journey: sign up → create 
 
 ---
 
-## 12. What is next
-Deploy to Vercel + Neon, connect real Razorpay test mode with the deployed webhook URL, a demo video, the remaining measurements (test coverage, clone-to-run time), the README, and the final SKILL.md sections.
+## 12. Week 5 (part 2): getting ready to deploy
+
+### 12.1 The production build had never been run, and it failed
+Up to now everything ran in **development mode** (`npm run dev`) and in tests. Before deploying I ran `npm run build`, the command Vercel runs, for the first time. It stopped with *"Route /dashboard/audit: Next.js encountered uncached or runtime data during prerendering."*
+
+**Why:** this project has `cacheComponents: true`. In that mode Next.js tries to build a static "shell" of every page ahead of time. A page that reads per-user data (the session cookie, the URL query, the database) must say what to show while that data loads, by putting it inside a `<Suspense>` boundary. The dev server does not enforce this rule; the production build does.
+
+**Fix (from the Next.js docs bundled in `node_modules/next/dist/docs`):**
+- **A `loading.tsx` file** in `app/dashboard`, `app/invite/[token]`, `app/login` and `app/signup`. Next.js automatically wraps the section's pages in a Suspense boundary with that placeholder.
+- **The home page** is now fully static. Only a tiny `<RedirectIfLoggedIn />` part reads the session, inside its own `<Suspense>`.
+
+The build output now marks the pages as "◐ Partial Prerender": static shell, live content streamed in.
+
+**Side effect, written down honestly:** with streaming, a page that redirects (for example `/dashboard` when logged out) answers HTTP 200 and the redirect happens in the stream, instead of a 307. Browsers follow it normally; a `curl` without a browser just sees 200.
+
+**Lesson (a classic):** if CI never runs the production build, it can be broken for weeks without anyone noticing. CI now runs `npm run build` after the tests.
+
+### 12.2 Production mode checked locally
+- I started `next start` (production mode) on port 3001, with port 3000 left to your dev server. A throw-away Playwright script then signed up, created an organisation and a project, and saw the Free-plan audit message. It also checked that the "Dev: switch plan" buttons are gone.
+- The fake payment page is a fixed 404 in production. HSTS is on.
+
+### 12.3 A bug that only production would have shown: `after()`
+The webhook route started sending queued emails without waiting (`processOutbox().catch(...)`) and then returned. On a normal server that works. On **Vercel**, the function can be frozen as soon as the response is sent, so that work might never finish. Now it uses `after(() => processOutbox(...))` from `next/server`, which keeps the function alive for that work. It is still "best effort" (the docs say so too). The outbox table is the durable part: anything not sent is picked up by the cron job.
+
+### 12.4 Deploy configuration
+- **`vercel.json`:**
+  - The app runs in Singapore (`sin1`), the same region as the Neon database. Each page makes several database round-trips; with the app in the US and the database in Asia, each one would cost about 200 ms.
+  - The daily cron calls `/api/cron/billing` (the free plan allows one run per day).
+- **`postinstall: prisma generate`:** Vercel caches installed packages, so the Prisma client must be regenerated on every install.
+- **Least privilege:** the website only ever gets `DATABASE_URL` (the restricted `orgforge_app` role). Migrations run from your computer with the admin URL kept in `.env.neon`, a git-ignored file.
+- **The app role on Neon is created by hand** with a strong password. Otherwise our migration would create it with the development password `orgforge_app`.
+- **`npm run db:check`:** proves on the real database that the app role is not a superuser and cannot bypass row-level security, that RLS is on and forced for every tenant table, and that a request with no tenant sees zero rows. Its first local run "failed" on WebhookEvent and EmailOutbox. Those are system tables by design (Part 6), so the bug was in my list, not in the database.
+- Step-by-step guide for your part: `docs/05-deploy.md`.
+
+### Problems and decisions
+| # | What happened | Fix / decision |
+|---|---|---|
+| 37 | `next build` failed: per-user pages without a loading boundary (Cache Components) | `loading.tsx` per section; static home page with a small Suspense part |
+| 38 | CI never ran the production build | Added `npm run build` to CI |
+| 39 | Un-awaited email sending after a webhook could be frozen on Vercel | `after()` from `next/server`; the outbox and cron stay the safety net |
+| 40 | My migration would create the app role with a development password | Create `orgforge_app` by hand on Neon with a strong password; the migration skips it |
+| 41 | `db:check` listed system tables as tenant tables | Fixed the list; it now explains why those two are excluded |
+| 42 | I tried to stop "whatever is on ports 3000 and 3001" and it was blocked: port 3000 was probably your own dev server | Only stop processes I started; my test server used port 3001 |
+
+---
+
+## 13. What is next
+You create the Neon and Vercel accounts (`docs/05-deploy.md`). I run the migrations and `db:check` on Neon, then smoke-test the live URL. After that: real Razorpay test mode with the live webhook URL, a demo video, the remaining measurements (coverage, clone-to-run time), the README, and the final SKILL.md sections.

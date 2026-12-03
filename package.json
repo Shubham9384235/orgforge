@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "postinstall": "prisma generate",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
@@ -15,7 +16,8 @@
     "db:studio": "prisma studio",
     "billing:setup-plans": "tsx scripts/setup-razorpay-plans.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "bench:notes": "tsx scripts/bench-notes.ts"
+    "bench:notes": "tsx scripts/bench-notes.ts",
+    "db:check": "tsx scripts/check-db.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
