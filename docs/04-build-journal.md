@@ -310,6 +310,7 @@ Postgres locks the counter row; the second request waits, sees the new number, i
 | 19 | After adding the table, TypeScript said `usageCounter` does not exist | Prisma 7's migrate does not regenerate the client; ran `npx prisma generate` (CI already does) |
 | 20 | Returning "seat limit" from inside the accept transaction would have *committed* the claim of the invitation | Moved the seat check before the claim |
 | 21 | Concurrent accepts by an existing member would be reported as "seat limit" instead of "already used" | The seat check skips people who are already members |
+| 22 | **GitHub blocked my push** ("Push cannot contain secrets"). The real Resend API key had been pasted into `.env.example` (the template that is committed) instead of `.env` (private, git-ignored). | GitHub's secret scanning caught it before anything was published. I moved the key into `.env`, restored the empty placeholder in `.env.example`, rewrote the one unpushed commit, confirmed no key-like text remained in the diff, then pushed. Lesson: real secrets live ONLY in `.env`; `.env.example` is public. Because the key appeared in plain text in this working session, treat it as exposed and rotate it (create a new key in Resend, delete the old one). |
 
 **Honest limitations**
 - Seats and usage are checked at invite/accept and create time; if an owner downgrades a plan while over the new limit, Part 6 must handle that (blocking the downgrade).
