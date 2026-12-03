@@ -7,9 +7,24 @@
  */
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
+import { clientIp, LIMITS, limiterKey, rateLimit } from "@/lib/ratelimit";
 import { signupSchema } from "@/lib/validation";
 
 export async function POST(req: Request) {
+  // Part 7: rate limit BEFORE doing any work, so a script cannot create
+  // thousands of accounts (each one costs us a slow bcrypt hash + a DB row).
+  const limited = await rateLimit({
+    key: limiterKey("register:ip", clientIp(req.headers)),
+    ...LIMITS.registerPerIp,
+  });
+  if (!limited.allowed) {
+    return Response.json(
+      { error: "Too many sign-up attempts. Please try again later." },
+      // 429 = "Too Many Requests"; Retry-After tells well-behaved clients when to return.
+      { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } },
+    );
+  }
+
   // `.catch(() => null)` so a broken/empty body gives a clean 400, not a crash.
   const body = await req.json().catch(() => null);
 

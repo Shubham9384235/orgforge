@@ -61,7 +61,13 @@ export function AuthForm({
     });
     setBusy(false);
     if (result?.error) {
-      setError("Invalid email or password");
+      // Part 7: the server sends the code "rate_limited" when this person has
+      // tried too many times in a short while.
+      setError(
+        result.code === "rate_limited"
+          ? "Too many attempts. Please wait a few minutes and try again."
+          : "Invalid email or password",
+      );
       return;
     }
     // Success: go to the dashboard. refresh() makes server components

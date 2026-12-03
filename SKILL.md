@@ -136,6 +136,38 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
   A:
   (hint: tests without network; swapping Stripe later; developing without an account)
 
+## Part 7: Hardening and member management
+- Q: Someone tries 1,000 passwords against one account. Walk through what stops them, and why is the counter in the database and not in server memory?
+  A:
+  (hint: one atomic INSERT ... ON CONFLICT ... RETURNING; serverless = many short-lived servers)
+- Q: Why do we limit logins both per email+IP and per IP alone?
+  A:
+  (hint: one machine trying many emails; many machines trying one email; can x-forwarded-for be faked?)
+- Q: Why do we hash the identifier inside the rate-limit key?
+  A:
+  (hint: what does that table reveal if it leaks?)
+- Q: What can a fixed-window limiter not stop, and what would fix it?
+  A:
+  (hint: a burst at the end of one window and the start of the next)
+- Q: The audit log needs the right role AND the right plan. Why two separate checks, and where does each live?
+  A:
+  (hint: can() vs hasFeature(); what if the plan is upgraded or a role changes?)
+- Q: Why page the audit log with a cursor instead of "skip N rows"?
+  A:
+  (hint: slow at depth; rows added while you page; tie-breaking on id)
+- Q: Why hide old audit rows by plan retention instead of deleting them?
+  A:
+  (hint: can you undo a delete? what happens on upgrade?)
+- Q: What does each security header protect against: CSP, X-Frame-Options, nosniff, Referrer-Policy, HSTS?
+  A:
+  (hint: injected scripts, clickjacking, content guessing, tokens in URLs, downgrade to http)
+- Q: Why does the same function decide which buttons to show and whether the server obeys? Why must the server still check?
+  A:
+  (hint: anyone can send a request without using your button)
+- Q: Why can the owner never be removed or leave, and where is that enforced?
+  A:
+  (hint: an organisation with no owner; rule functions plus tests)
+
 ---
 
 # 1. What this project is

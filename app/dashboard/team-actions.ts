@@ -16,6 +16,7 @@ import {
   revokeInvitation,
 } from "@/lib/invites/service";
 import { can } from "@/lib/rbac/permissions";
+import { LIMITS, limiterKey, rateLimit } from "@/lib/ratelimit";
 import { getActiveOrg } from "@/lib/tenancy/active-org";
 import { inviteSchema } from "@/lib/validation";
 
@@ -33,6 +34,16 @@ export async function inviteMember(formData: FormData) {
   // The ONE permission check (see lib/rbac/permissions.ts).
   if (!can(active.role, "member:invite")) {
     back({ error: "You do not have permission to invite people" });
+  }
+
+  // Part 7: every invitation sends an email, so cap how many one person can
+  // send per hour (stops spamming strangers through our sender address).
+  const limited = await rateLimit({
+    key: limiterKey("invite:user", session.user.id),
+    ...LIMITS.invitePerUser,
+  });
+  if (!limited.allowed) {
+    back({ error: "You are sending invitations too fast. Try again later." });
   }
 
   const parsed = inviteSchema.safeParse({

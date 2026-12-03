@@ -17,6 +17,12 @@ import { UsagePanel } from "@/components/usage-panel";
 import { PLANS } from "@/config/plans";
 import { getUsageSummary } from "@/lib/metering/summary";
 import { devSetPlan } from "./dev-actions";
+import {
+  changeRoleAction,
+  leaveOrganisationAction,
+  removeMemberAction,
+} from "./member-actions";
+import { whyCannotChangeRole, whyCannotRemove } from "@/lib/members/service";
 
 export default async function DashboardPage({
   searchParams,
@@ -140,12 +146,55 @@ export default async function DashboardPage({
             </span>
           </h2>
           <ul className="divide-y text-sm">
-            {members.map((m) => (
-              <li key={m.id} className="flex justify-between py-2">
-                <span>{m.user.name ?? m.user.email}</span>
-                <span className="text-gray-500">{m.role}</span>
-              </li>
-            ))}
+            {members.map((m) => {
+              // Same rule functions the server uses, so buttons only appear
+              // when the server would actually accept the click.
+              const isSelf = m.userId === session.user.id;
+              const canRemoveThem =
+                !isSelf && !whyCannotRemove(active.role, m.role, false);
+              const canLeave = isSelf && !whyCannotRemove(active.role, m.role, true);
+              const canChangeRole =
+                !whyCannotChangeRole(active.role, m.role, "MEMBER", isSelf);
+              return (
+                <li
+                  key={m.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                >
+                  <span>{m.user.name ?? m.user.email}</span>
+                  <span className="flex items-center gap-2">
+                    {canChangeRole ? (
+                      // Owner only: switch between Admin and Member.
+                      <form action={changeRoleAction} className="flex gap-1">
+                        <input type="hidden" name="membershipId" value={m.id} />
+                        <select
+                          name="role"
+                          defaultValue={m.role}
+                          className="rounded border border-gray-300 px-1 py-0.5 text-black"
+                        >
+                          <option value="MEMBER">Member</option>
+                          <option value="ADMIN">Admin</option>
+                        </select>
+                        <button className="rounded border px-2">Save</button>
+                      </form>
+                    ) : (
+                      <span className="text-gray-500">{m.role}</span>
+                    )}
+                    {canRemoveThem && (
+                      <form action={removeMemberAction}>
+                        <input type="hidden" name="membershipId" value={m.id} />
+                        <button className="text-red-600 underline">Remove</button>
+                      </form>
+                    )}
+                    {canLeave && (
+                      <form action={leaveOrganisationAction}>
+                        <input type="hidden" name="membershipId" value={m.id} />
+                        <button className="text-red-600 underline">Leave</button>
+                      </form>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : (
@@ -173,7 +222,17 @@ export default async function DashboardPage({
             className="inline-block rounded border px-4 py-2"
           >
             Billing
-          </Link>
+          </Link>{" "}
+          {/* Part 7: owners and admins see the link; the page itself also
+              checks the plan, so Free shows an upgrade message. */}
+          {can(active.role, "audit:view") && (
+            <Link
+              href="/dashboard/audit"
+              className="inline-block rounded border px-4 py-2"
+            >
+              Audit log
+            </Link>
+          )}
           {/* Dev-only plan switch (see dev-actions.ts); hidden in production
               and for roles without billing rights. */}
           {process.env.NODE_ENV !== "production" &&

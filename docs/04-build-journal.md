@@ -393,4 +393,74 @@ Outbox worker / cron -> sends receipt email (retries on failure)
 
 ---
 
-## 10. What is next Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.
+## 10. Part 7: Audit log page, rate limiting, security headers, member management
+
+**Goal:** make the app safer to put on the internet, and finish the "people" features that were still missing (remove, leave, change role). Four independent pieces.
+
+### 10.1 Audit log page (`/dashboard/audit`)
+Every important action already wrote a row to `AuditLog` (org created, invites, plan changes, payments...). Part 7 adds a page to *read* them.
+- **Two gates, both must pass:** the role (`can(role, "audit:view")`: Owner and Admin) **and** the plan (`hasFeature(plan, "auditLog")`: Pro and Team). A Member sees "only owners and admins"; an Owner on Free sees how to upgrade. One function, `canViewAuditLog`, holds both gates.
+- **Retention by plan:** Free 7 days, Pro 30, Team 365 (numbers live in `config/plans.ts` only). Older rows are *hidden*, not deleted, so upgrading brings the history back. We chose hiding because deleting is irreversible and nobody asked for deletion.
+- **Paging:** newest first, 25 per page, using a "cursor" (the id of the last row you saw). Offset paging ("skip 5000 rows") gets slower the deeper you go and shifts when new rows arrive; a cursor does neither. Ties on the same timestamp are broken by id so the order is stable.
+- **Names, not ids:** actor ids are turned into names with one extra query per page; ids starting with `system:` show as "System (razorpay)".
+- Reading is still `withTenant`, so row-level security protects it like everything else. There is a test that another organisation's events never appear.
+- Files: `lib/audit/service.ts`, `app/dashboard/audit/page.tsx`.
+
+### 10.2 Rate limiting
+**The problem:** nothing stopped a script from trying a million passwords, creating a million accounts, or spamming invite emails through our sender address.
+**Design:** a "fixed window" counter. Time is cut into slots (e.g. 15 minutes). For each key and slot there is one row with a counter, and each attempt runs one atomic statement, `INSERT ... ON CONFLICT DO UPDATE count = count + 1 RETURNING count`. If the number is above the limit the attempt is refused. It is the same one-statement trick as usage metering in Part 5, so 25 simultaneous requests still let exactly `limit` through (there is a test).
+**Why Postgres, not memory or Redis:** on Vercel each request can land on a different short-lived server, so a counter in memory would not be shared. We already have a database. Redis would be the answer at much larger scale.
+**Where it is applied** (numbers in `LIMITS`, `lib/ratelimit.ts`):
+| Endpoint | Key | Limit |
+|---|---|---|
+| Login | email + IP, and also IP alone | 10 / 15 min and 30 / 15 min |
+| `/api/register` | IP | 5 / hour (answers 429 with a `Retry-After` header) |
+| Send invitation | user | 20 / hour |
+**Details worth knowing:**
+- Keys are hashed (`login:acct:<sha256>`), so the table never holds raw emails or IPs.
+- Login throws a special error with the code `rate_limited`, so the form can say "too many attempts" instead of the misleading "wrong password". It reveals nothing about whether an email exists.
+- The IP comes from `x-forwarded-for`. That is trustworthy behind Vercel but could be faked if the app were exposed directly, which is why login is *also* limited per email.
+- The cron job deletes counters of old slots.
+- Known weakness: a fixed window allows a burst at the end of one slot and the start of the next. A sliding window fixes that at more cost.
+
+### 10.3 Security headers (`next.config.ts`)
+The browser reads these on every response and switches on protections:
+- **Content-Security-Policy:** a whitelist of where scripts, styles and images may come from. It limits the damage of an injected script. We still need `'unsafe-inline'` because Next.js inlines small scripts; a nonce-based policy is future work. `'unsafe-eval'` is added only in development (hot reload).
+- **`frame-ancestors 'none'` + `X-Frame-Options: DENY`:** nobody can embed our pages in an iframe (clickjacking).
+- **`nosniff`:** the browser must trust our content types.
+- **Referrer-Policy:** invite links contain tokens, so full URLs must not leak to other sites.
+- **Permissions-Policy:** camera, microphone and location are off.
+- **HSTS:** production only (on localhost it would cause confusion).
+- `X-Powered-By` is removed.
+- I deliberately did **not** set `form-action`, because after a server action we may redirect to Razorpay's hosted checkout page and a strict `form-action` could block it.
+I checked them live with `curl -I` against the running dev server.
+
+### 10.4 Removing members, leaving, changing roles
+The rules are pure functions (`whyCannotRemove`, `whyCannotChangeRole` in `lib/members/service.ts`) used by **both** the page (which buttons to show) and the server (whether to obey), so the UI can never offer something the server would refuse, and the server never relies on the UI.
+- Nobody can remove or demote the **owner** (an organisation must always have one), and the owner cannot leave.
+- Anyone else may **leave** by themself.
+- The owner may remove anyone; an **admin** may remove plain members only; a member removes nobody.
+- Only the owner changes roles, between Admin and Member; there is no way to create a second Owner.
+- The actor's role is read from the database inside the transaction, never from the form. A membership id from *another* organisation is simply "not found" (and row-level security would hide it too). A removal frees the seat automatically, because seats are counted, not stored.
+- Every change writes an audit row (`member.removed`, `member.left`, `member.role_changed`), which now shows up on the audit page.
+
+### Problems and decisions
+| # | What happened | Decision |
+|---|---|---|
+| 27 | A counter in server memory would be useless on serverless hosting | Counters in Postgres, one atomic statement |
+| 28 | Rate-limited logins would look like "wrong password" | A `CredentialsSignin` subclass carries the code `rate_limited` to the form |
+| 29 | A strict `form-action` CSP could block the redirect to the payment provider | Left `form-action` out and documented why |
+| 30 | Rate-limit tests would need to sleep for minutes | `rateLimit` accepts a `now` argument, and tests use fake clocks in the year 2000 so rows never mix with real ones |
+| 31 | Hiding vs deleting old audit rows | Hide (reversible); deleting waits until someone asks |
+
+**Honest limitations**
+- **Not yet run end to end:** the login rate limit (the code is in `authorize`, the register limit was exercised with curl) and the new buttons and audit page in a browser. Tests cover the logic, not the clicks. Try them (see `docs/00-your-tasks.md`).
+- Still missing: transferring ownership, deleting an organisation, a stricter nonce-based CSP, sliding-window limits, audit-log export. Org deletion and ownership transfer need thought about the subscription and are left for later.
+- Remaining limit gap: an invite limit per user, not per organisation.
+
+**Checked by:** lint, typecheck, 146 tests (42 new). I switched the limit check off (`allowed: true`): the "blocks after the limit" and "25 at once" tests failed, then passed again once restored.
+
+---
+
+## 11. What is next
+Part 8: deploy (Vercel + Neon), connect real Razorpay test mode with the deployed webhook URL, demo video, measurements (k6, coverage), README and final SKILL.md sections.

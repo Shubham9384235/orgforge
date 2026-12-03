@@ -109,6 +109,17 @@ model AuditLog {
   @@index([organizationId, createdAt(sort: Desc)])
 }
 
+// Part 7: counters for rate limiting ("max N tries per time window").
+// Not tenant data (keys are hashed IPs / emails), so no row-level security.
+model RateLimit {
+  key         String // e.g. "login:ip:<hash>"
+  windowStart DateTime // start of the time slot this counter belongs to
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@index([windowStart]) // lets the cleanup delete old slots quickly
+}
+
 // The thing tenants actually use (Part 5 adds limits and UI).
 // Added in Part 3 so tenant isolation has real business data to protect.
 // Tenant table.

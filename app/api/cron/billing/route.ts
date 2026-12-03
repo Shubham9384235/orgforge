@@ -11,6 +11,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { expireOverdueSubscriptions } from "@/lib/billing/grace";
 import { processOutbox } from "@/lib/email/outbox";
+import { purgeOldRateLimits } from "@/lib/ratelimit";
 
 function authorised(req: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -24,5 +25,7 @@ export async function GET(req: Request) {
   if (!authorised(req)) return new Response("Unauthorized", { status: 401 });
   const emails = await processOutbox();
   const grace = await expireOverdueSubscriptions();
-  return Response.json({ emails, grace });
+  // 3. (Part 7) housekeeping: forget rate-limit counters of old time slots.
+  const rateLimitsPurged = await purgeOldRateLimits();
+  return Response.json({ emails, grace, rateLimitsPurged });
 }

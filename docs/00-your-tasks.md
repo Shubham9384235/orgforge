@@ -166,3 +166,17 @@ Built: Free/Pro/Team limits, Projects + Notes, usage bars, seat limits, CSV expo
 
 **Step 3: learn**
 Read the Part 6 section of `docs/04-build-journal.md` (it contains the full answers to PDF questions 1 and 3), then answer the Part 6 questions in `SKILL.md`. These are the answers interviewers will actually ask.
+
+## Part 7: Audit log, rate limits, headers, member management (DONE by me)
+
+No new accounts or keys. I already applied the new `RateLimit` table migration to your Docker database. Only if you ever reset the database (or use a fresh clone), run these once:
+```powershell
+npx prisma migrate deploy
+npx prisma generate
+```
+Then restart `npm run dev` and try:
+1. **Audit log:** Dashboard -> **Audit log**. On Free you see an upgrade message. Use the dev plan switch to go to Pro: now you see events (org created, plan changed...). Try the Member role (in another browser/profile): "only owners and admins".
+2. **Members:** invite a second account (use your own other email), accept the invite, then as the owner try **Remove** and the role dropdown. Log in as that member and try **Leave**. Check that the audit log recorded each action. Check that you, the owner, have no Leave button.
+3. **Rate limit (login):** on `/login` type a wrong password 11 times for one email. The 11th time the message changes to "Too many attempts". (Wait 15 minutes, or run `docker exec project1-db-1 psql -U orgforge -d orgforge -c 'DELETE FROM "RateLimit";'` to reset.)
+4. **Security headers:** in Chrome press F12 -> Network -> click the `login` request -> Response Headers: you should see `Content-Security-Policy`, `X-Frame-Options`, etc. If any page looks broken (missing styles or scripts), look at the Console for "Refused to ..." messages and tell me.
+5. **Learn:** read section 10 of `docs/04-build-journal.md`, then answer the Part 7 questions in `SKILL.md`.

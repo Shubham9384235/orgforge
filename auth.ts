@@ -13,11 +13,19 @@
  *   3. If authorize returns a user, Auth.js creates a signed session cookie
  *      (a JWT). If it returns null, login fails.
  */
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
+import { clientIp, LIMITS, limiterKey, rateLimit } from "@/lib/ratelimit";
 import { loginSchema } from "@/lib/validation";
+
+// Thrown when someone logs in too often. The `code` travels to the browser so
+// the login form can say "too many attempts" instead of "wrong password".
+// (It reveals nothing about whether the email exists.)
+class RateLimitedError extends CredentialsSignin {
+  code = "rate_limited";
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   // "jwt" = the session lives in a signed cookie, not in a database table.
@@ -28,10 +36,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       // Runs on every login attempt. Return a user object = success, null = fail.
-      async authorize(raw) {
+      async authorize(raw, request) {
         // 1) Never trust input: check it has the right shape first.
         const parsed = loginSchema.safeParse(raw);
         if (!parsed.success) return null;
+
+        // 1b) Part 7: rate limit password guessing. Two counters: one for this
+        //     email from this IP, and a wider one for the IP alone (so someone
+        //     cannot try many different emails from one machine). Both are
+        //     counted on every attempt, before any password work is done.
+        const ip = clientIp(request.headers);
+        const perAccount = await rateLimit({
+          key: limiterKey("login:acct", `${parsed.data.email}|${ip}`),
+          ...LIMITS.loginPerAccount,
+        });
+        const perIp = await rateLimit({
+          key: limiterKey("login:ip", ip),
+          ...LIMITS.loginPerIp,
+        });
+        if (!perAccount.allowed || !perIp.allowed) throw new RateLimitedError();
 
         // 2) Find the user by email.
         const user = await prisma.user.findUnique({
