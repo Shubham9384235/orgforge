@@ -85,3 +85,30 @@ Built: database-level security (Postgres Row-Level Security) so one organisation
    The first `npm test` should show failures on "Note"; the second should be all green. If it is not green at the end, tell me.
 5. Open https://github.com/Shubham9384235/orgforge/actions and check the latest run is green (CI now starts a database).
 6. Read the Part 3 section of `docs/04-build-journal.md`, then answer the Part 3 questions in `SKILL.md` (and finish any unanswered Part 0-2 ones).
+
+---
+
+## Part 4: Email invitations (DONE by me, needs your Resend key)
+Built: invite by email with 72-hour single-use links, an accept page, cancel button, audit log entries, 22 new tests.
+
+**You do, part A: get the Resend key (about 3 minutes)**
+1. Go to https://resend.com and sign up (free). Use the email you want invitations to be able to reach in testing.
+2. In the Resend dashboard open **API Keys** -> **Create API Key**. Name it `orgforge-dev`, permission **Sending access**. Copy the key (starts with `re_`). It is shown only once.
+3. Open the file `.env` in this project (NOT `.env.example`) and set:
+   ```
+   RESEND_API_KEY="re_...your key..."
+   EMAIL_FROM="OrgForge <onboarding@resend.dev>"
+   ```
+   Never paste the key in chat, in code, or into `.env.example`. `.env` is ignored by git.
+4. Restart `npm run dev` (Ctrl+C, then run again), because `.env` changed.
+
+**You do, part B: try it**
+Important Resend rule: without your own verified domain, Resend only delivers to the email you signed up with. So:
+1. Log in as the account that owns an organisation. In "Invite someone", invite **your Resend signup email**. If that is the same address as your OrgForge login, create a second OrgForge account first with another email (it will not receive mail, that is fine), and use the link fallback below.
+2. Click "Send invite". Green message "Invitation emailed to ..." means Resend accepted it. Check that inbox (and spam).
+3. If it says "email could not be sent", copy the link shown in the green box. That is the designed fallback.
+4. Open the link in a **private window**. Sign up with the invited email (or log in), then press "Accept invitation". You should land on the dashboard inside the organisation with the invited role.
+5. Try to break it: open the same link again (should say already used); cancel a pending invite and open it (should say cancelled); open it while logged in as a different email (should refuse).
+6. Optional: `npm run db:studio` and look at the `Invitation` table: the `tokenHash` column must NOT look like the token in your link.
+
+**Learn:** read the Part 4 section of `docs/04-build-journal.md`, then answer the Part 4 questions in `SKILL.md`.

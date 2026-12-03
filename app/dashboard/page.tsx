@@ -11,17 +11,22 @@ import { can } from "@/lib/rbac/permissions";
 import { getActiveOrg } from "@/lib/tenancy/active-org";
 import { withTenant, withUser } from "@/lib/tenancy/with-tenant";
 import { createOrganization, switchOrganization } from "./actions";
+import { inviteMember, revokeInvite } from "./team-actions";
 
 export default async function DashboardPage({
   searchParams,
 }: {
   // In recent Next.js versions, searchParams is a Promise.
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{
+    error?: string; // red message
+    notice?: string; // green message
+    inviteLink?: string; // shown only when an email could not be sent
+  }>;
 }) {
   // Protect the page: no session -> go to login.
   const session = await auth();
   if (!session?.user) redirect("/login");
-  const { error } = await searchParams;
+  const { error, notice, inviteLink } = await searchParams;
 
   // All orgs this user belongs to (for the switcher).
   // withUser = "I am this user, no organisation chosen yet".
@@ -52,6 +57,26 @@ export default async function DashboardPage({
         )
       : [];
 
+  // Part 4: may this user invite people? (one permission check, same function)
+  const canInvite = !!active && can(active.role, "member:invite");
+
+  // Pending (not accepted, not cancelled) invitations of the active org.
+  const pendingInvites =
+    active && canInvite
+      ? await withTenant(
+          { orgId: active.org.id, userId: session.user.id },
+          (tx) =>
+            tx.invitation.findMany({
+              where: {
+                organizationId: active.org.id,
+                acceptedAt: null,
+                revokedAt: null,
+              },
+              orderBy: { createdAt: "desc" },
+            }),
+        )
+      : [];
+
   const card = "rounded border border-gray-300 p-4 space-y-3";
 
   return (
@@ -77,6 +102,20 @@ export default async function DashboardPage({
         </p>
       )}
 
+      {notice && (
+        <div className="space-y-2 rounded bg-green-50 p-3 text-sm text-green-800">
+          <p>{notice}</p>
+          {/* Fallback when the email could not be sent: share the link by hand. */}
+          {inviteLink && (
+            <input
+              readOnly
+              value={inviteLink}
+              className="w-full rounded border bg-white px-2 py-1 text-black"
+            />
+          )}
+        </div>
+      )}
+
       {/* ---- Active organisation + members ---- */}
       {active ? (
         <section className={card}>
@@ -99,6 +138,54 @@ export default async function DashboardPage({
         <p className="text-gray-600">
           You are not in any organisation yet. Create one below.
         </p>
+      )}
+
+      {/* ---- Invite people (only for roles that may: Owner / Admin) ---- */}
+      {canInvite && (
+        <section className={card}>
+          <h2 className="font-semibold">Invite someone</h2>
+          <form action={inviteMember} className="flex flex-wrap gap-2">
+            <input
+              name="email"
+              type="email"
+              required
+              placeholder="teammate@example.com"
+              className="min-w-0 flex-1 rounded border border-gray-300 px-3 py-2 text-black"
+            />
+            <select
+              name="role"
+              defaultValue="MEMBER"
+              className="rounded border border-gray-300 px-2 py-2 text-black"
+            >
+              <option value="MEMBER">Member</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+            <button className="rounded bg-black px-3 py-2 text-white">
+              Send invite
+            </button>
+          </form>
+          {pendingInvites.length > 0 && (
+            <ul className="divide-y text-sm">
+              {pendingInvites.map((inv) => (
+                <li
+                  key={inv.id}
+                  className="flex items-center justify-between py-2"
+                >
+                  <span>
+                    {inv.email} · {inv.role}
+                    {inv.expiresAt < new Date() && (
+                      <span className="text-red-600"> (expired)</span>
+                    )}
+                  </span>
+                  <form action={revokeInvite}>
+                    <input type="hidden" name="invitationId" value={inv.id} />
+                    <button className="text-red-600 underline">Cancel</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       {/* ---- Switcher: one small form (button) per org ---- */}

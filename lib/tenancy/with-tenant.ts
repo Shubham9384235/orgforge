@@ -62,3 +62,20 @@ export async function withUser<T>(
     return fn(tx);
   });
 }
+
+/**
+ * Run `fn` as "someone holding this invitation token (hash)".
+ * The only thing this unlocks is READING the single invitation whose
+ * tokenHash matches (see migration "invite_token_policy"). Used by the
+ * "accept invitation" page before the user belongs to any organisation.
+ */
+export async function withInviteToken<T>(
+  tokenHash: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  if (!tokenHash) throw new Error("withInviteToken requires a tokenHash");
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.invite_hash', ${tokenHash}, true)`;
+    return fn(tx);
+  });
+}

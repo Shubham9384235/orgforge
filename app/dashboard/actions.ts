@@ -8,22 +8,12 @@
 "use server";
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { slugify } from "@/lib/slug";
 import { createOrgSchema } from "@/lib/validation";
-import { ACTIVE_ORG_COOKIE } from "@/lib/tenancy/active-org";
+import { rememberActiveOrg } from "@/lib/tenancy/active-org";
 import { withTenant, withUser } from "@/lib/tenancy/with-tenant";
-
-// Same cookie settings every time we remember the chosen org.
-async function rememberActiveOrg(orgId: string) {
-  (await cookies()).set(ACTIVE_ORG_COOKIE, orgId, {
-    httpOnly: true, // JavaScript in the page cannot read it (blocks XSS theft)
-    sameSite: "lax", // not sent on cross-site POSTs (basic CSRF protection)
-    path: "/",
-  });
-}
 
 /** Create a new organisation; the creator becomes its OWNER. */
 export async function createOrganization(formData: FormData) {

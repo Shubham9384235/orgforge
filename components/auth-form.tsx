@@ -12,7 +12,15 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+// `next` = where to go after success (e.g. back to an invitation link).
+// It is already sanitised by the page (see lib/safe-redirect.ts).
+export function AuthForm({
+  mode,
+  next = "/dashboard",
+}: {
+  mode: "login" | "signup";
+  next?: string;
+}) {
   const router = useRouter();
   // State = values that, when changed, make React redraw the form.
   const [error, setError] = useState<string | null>(null); // message to show
@@ -58,7 +66,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     }
     // Success: go to the dashboard. refresh() makes server components
     // re-run so they see the new logged-in session.
-    router.push("/dashboard");
+    router.push(next);
     router.refresh();
   }
 
@@ -106,7 +114,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       {/* Link to the other page. */}
       <a
         className="text-sm underline"
-        href={mode === "login" ? "/signup" : "/login"}
+        // Keep `next` when switching between login and signup.
+        href={`${mode === "login" ? "/signup" : "/login"}?next=${encodeURIComponent(next)}`}
       >
         {mode === "login"
           ? "Need an account? Sign up"

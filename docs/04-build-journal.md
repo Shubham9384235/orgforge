@@ -197,5 +197,59 @@ You asked for code comments in beginner language everywhere, including the login
 
 ---
 
-## 7. What is next
-- Part 4: email invitations. Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.
+## 7. Part 4: Email invitations
+
+**Goal:** an Owner or Admin invites a teammate by email. The teammate clicks a link, signs up or logs in, and joins the organisation with the invited role.
+
+**How one invitation travels, start to end**
+1. Admin submits the "Invite someone" form (`app/dashboard/team-actions.ts`). The action checks: logged in, has an active org, `can(role, "member:invite")`, valid email and role (OWNER can never be invited).
+2. `createInvitation` (`lib/invites/service.ts`) makes a random 256-bit token, saves only its **SHA-256 hash**, sets expiry to 72 hours, cancels older pending invites to the same email, and writes an audit-log entry. All in one transaction.
+3. The plain token goes into the link `…/invite/<token>` and is emailed through Resend (`lib/email/send.ts`). If sending fails (no key, Resend rejects, network), nothing crashes: the dashboard shows the link so it can be shared by hand.
+4. The invitee opens `/invite/<token>`. The database normally hides invitations from non-members, so a special policy lets whoever *holds the token* read that one row (`invitation_by_token`, helper `withInviteToken`).
+5. Not logged in? The page offers Sign up / Log in and returns here afterwards (`?next=`, checked by `safeNext` so it can only point at our own site).
+6. Logged in with the *invited email*? The "Accept" button calls `acceptInvitation`. Logged in with a different email? The page explains and offers nothing.
+7. `acceptInvitation` claims the invitation with **one atomic `UPDATE … WHERE acceptedAt IS NULL AND revokedAt IS NULL AND expiresAt > now`**. If it changed one row we add the membership and an audit entry, then set the active org cookie.
+
+**Key decisions**
+| Decision | Why |
+|---|---|
+| Store only the token hash | A database leak then contains no usable links (same idea as passwords) |
+| SHA-256, not bcrypt, for tokens | The token is 256 random bits; nothing to brute-force, so a fast hash is fine and lets us look it up directly |
+| Must log in with the invited email | A forwarded or leaked link is useless to anyone else |
+| Single use via one atomic UPDATE | If the link is clicked twice at the same moment, Postgres makes the second wait, re-checks the WHERE, and the second claims nothing. A test fires three simultaneous accepts: exactly one wins |
+| New policy `invitation_by_token` (read-only) | The visitor is not yet in any org, so normal row-level security would hide the invite. This opens exactly one row, only to the token holder; writes still use the normal tenant rule inside the verified org |
+| Email failure never fails the invite | Email is a flaky external service; the feature must not depend on it |
+| OWNER cannot be invited | Prevents privilege escalation through invitations |
+| Escape HTML in emails | Org/person names are typed by users; without escaping they could inject HTML into our emails |
+| `next` redirect allow-list | Otherwise `/login?next=https://evil.com` becomes an open redirect |
+
+**Files**
+| File | Role |
+|---|---|
+| `lib/invites/tokens.ts` | Generate and hash tokens |
+| `lib/invites/service.ts` | Create, revoke, look up, accept; `inviteStatus` |
+| `lib/email/send.ts`, `templates.ts` | Resend sender and email text |
+| `lib/safe-redirect.ts` | `safeNext` |
+| `prisma/migrations/…_invite_token_policy` | The read-by-token policy |
+| `app/dashboard/team-actions.ts` | Invite / cancel actions |
+| `app/invite/[token]/page.tsx`, `actions.ts` | The accept page and button |
+| `tests/invites/*` | 22 new tests (unit + database) |
+
+**Problems and fixes**
+| # | Problem | Fix |
+|---|---|---|
+| 15 | RLS hid the invitation from the person holding the link (they belong to no org yet) | Added the token-based read policy instead of using the admin connection in the app |
+| 16 | Resend's free plan without your own domain only delivers to your *own* account email, so inviting a real second person fails with 403 | The invite still gets created; the dashboard shows the link as a fallback. With a verified domain this limit disappears (production step) |
+| 17 | After login, people landed on the dashboard instead of the invitation | Added the `next` parameter to the login/signup pages and form, guarded by `safeNext` |
+| 18 | `rememberActiveOrg` was needed in two places | Moved it to `lib/tenancy/active-org.ts` |
+
+**Honest limitations**
+- Emails are sent directly after the invite is saved, not through a retry queue (an "outbox"). That arrives with the billing emails in Part 6.
+- When email fails, the link is shown through the page URL once; it is single-use and expires, but it does sit in browser history.
+- No rate limit on inviting yet (Part 7).
+
+**Checked by:** typecheck, lint, 65 tests (22 new). Real email needs your Resend key.
+
+---
+
+## 8. What is next Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.

@@ -33,5 +33,11 @@ export const createOrgSchema = z.object({
     .max(60, "Organisation name must be at most 60 characters"),
 });
 
+/** Rules for inviting someone. OWNER is deliberately not allowed here. */
+export const inviteSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  role: z.enum(["ADMIN", "MEMBER"], { message: "Pick a role" }),
+});
+
 // A TypeScript type generated from the schema, so code and rules never drift apart.
 export type SignupInput = z.infer<typeof signupSchema>;

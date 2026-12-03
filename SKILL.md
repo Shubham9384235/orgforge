@@ -64,6 +64,26 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
   A:
   (hint: what happened when RLS was switched off on one table?)
 
+## Part 4: Invitations and email
+- Q: Why do we store only a hash of the invitation token, and why is SHA-256 enough here when passwords need bcrypt?
+  A:
+  (hint: what does a database leak give an attacker? how random is the token?)
+- Q: Two people click the same invite link at the same instant. How do you guarantee only one membership is created?
+  A:
+  (hint: ONE UPDATE with conditions in WHERE; what does Postgres do to the second one?)
+- Q: Why must the logged-in email match the invited email?
+  A:
+  (hint: what if the link is forwarded or leaked?)
+- Q: The invitee belongs to no organisation, yet must read one invitation row despite row-level security. How, and why is it safe?
+  A:
+  (hint: policy that matches a variable holding the token hash; read-only)
+- Q: Resend is down when you send an invite. What happens and why was it designed that way?
+  A:
+  (hint: external services fail; should a failed email undo the invitation?)
+- Q: What is an "open redirect" and how does safeNext stop it?
+  A:
+  (hint: /login?next=https://evil.com)
+
 ---
 
 # 1. What this project is

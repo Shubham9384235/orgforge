@@ -15,6 +15,15 @@ import { withUser } from "@/lib/tenancy/with-tenant";
 
 export const ACTIVE_ORG_COOKIE = "active_org";
 
+/** Remember which org the user chose (same cookie settings every time). */
+export async function rememberActiveOrg(orgId: string) {
+  (await cookies()).set(ACTIVE_ORG_COOKIE, orgId, {
+    httpOnly: true, // JavaScript in the page cannot read it (blocks XSS theft)
+    sameSite: "lax", // not sent on cross-site POSTs (basic CSRF protection)
+    path: "/",
+  });
+}
+
 export type ActiveOrgContext = {
   org: { id: string; name: string; slug: string; planKey: string };
   role: Role;
