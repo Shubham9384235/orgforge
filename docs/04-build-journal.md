@@ -321,4 +321,76 @@ Postgres locks the counter row; the second request waits, sees the new number, i
 
 ---
 
-## 9. What is next Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.
+## 9. Part 6: Billing (Razorpay subscriptions and webhooks)
+
+**Goal:** an owner can subscribe to Pro or Team, upgrade, downgrade, cancel and see payment history. The plan changes ONLY when the payment provider tells us money moved, and that message can arrive twice, late, or out of order without breaking anything. This answers PDF questions 1 and 3.
+
+**The one rule that shapes everything:** *we never trust the browser about money.* When the owner clicks Subscribe we create a subscription at Razorpay and send them to Razorpay's own payment page (we never see card details). Coming back to our site proves nothing, so the plan stays unchanged. Razorpay then sends a **webhook** (a signed message to our server), and only a verified webhook changes the plan.
+
+**How the pieces fit**
+```
+Owner clicks Subscribe -> startCheckout -> provider.createSubscription -> Subscription row (status "created")
+        -> redirect to Razorpay's page -> customer pays
+Razorpay -> POST /api/webhooks/razorpay -> verify signature -> idempotency gate -> apply change (one transaction)
+        -> Organization.planKey, Subscription, Payment, AuditLog, EmailOutbox  all commit together
+Outbox worker / cron -> sends receipt email (retries on failure)
+```
+
+**Answer to PDF question 1: "a webhook is delivered 3 times, why only once?"**
+1. *Signature:* we compute HMAC-SHA256 of the exact raw body with the shared secret and compare in constant time. Forged or tampered messages get 401 and change nothing.
+2. *Idempotency gate:* first thing inside the transaction we `INSERT` the event id into `WebhookEvent` (unique column) with `ON CONFLICT DO NOTHING`. 0 rows inserted = seen before = do nothing, answer 200 ("stop retrying").
+3. *Concurrency:* if two copies arrive at the same instant, the second INSERT waits for the first transaction; if it commits, the second sees the conflict. Test: 20 simultaneous deliveries, exactly 1 applied, 1 payment, 1 email.
+4. *Second line of defence:* `Payment.providerPaymentId` is also unique, so even two *different* events carrying the same payment record it once.
+5. *Atomic:* the event record and all changes commit together or not at all. If we crash midway, the event was never recorded, so Razorpay's retry gets a clean second attempt (we answer 500 on errors on purpose).
+
+**Out of order:** every event has a provider timestamp. We keep `lastEventAt` and ignore any event older than that. A late "activated(Pro)" can't undo a newer "charged(Team)". Tested.
+
+**Answer to PDF question 3: "a customer downgrades mid-cycle, every record that changes"**
+- *At request time (nothing about the plan changes yet):* `checkPlanChangeAllowed` blocks the downgrade if seats or projects exceed the new plan (with an actionable message); then the provider is asked to switch at cycle end; `Subscription.pendingPlanKey = "pro"`, `pendingChangeAt = "cycle_end"`; an `AuditLog` row "billing.downgrade_requested". The customer keeps the higher plan they paid for until the period ends.
+- *At period end (the next "charged" webhook for the new plan):* `Subscription.planKey` and `currentPeriodStart/End` update, `pendingPlanKey` clears, `Organization.planKey` changes, a `Payment` row is added for the new amount, an `AuditLog` "plan.changed" and "billing.payment_succeeded", an `EmailOutbox` receipt, and a `WebhookEvent` row records the delivery. Usage counters are untouched: limits are computed from the plan at check time, so new limits apply immediately.
+- *Cancel* is the same shape: `cancelAtPeriodEnd = true` now; at the end a "cancelled" webhook moves the org to Free.
+
+**Failed payments:** Razorpay's `subscription.pending` starts a 3-day **grace period** (`graceEndsAt`), paid features stay, the owner is emailed. A later success clears it. A scheduled job (`/api/cron/billing`) moves organisations with an expired grace period to Free.
+
+**Reliability extras**
+- **Email outbox:** the receipt email is queued as a row *in the same transaction* as the change; a worker sends it and retries with growing delays (2, 4, 8, 16 min, then gives up). Never lost, never sent for a rolled-back change. Two workers at once send each mail once (a claim UPDATE).
+- **Provider interface + fake provider:** `lib/billing/types.ts` is the contract; Razorpay and a fake implement it. With no keys you get the **fake payment console** (`/dashboard/billing/fake-provider`) whose buttons send correctly-signed events through the *real* webhook code, so you can watch every scenario without an account.
+- **Money is stored in paise (integers)**, never floats.
+- **System tables:** `WebhookEvent` and `EmailOutbox` are not per-tenant. `Subscription` and `Payment` are, under row-level security.
+- **SECURITY DEFINER function** `billing_overdue_org_ids(cutoff)` lets the cron job ask only "which orgs are overdue?" across tenants, instead of giving it a key that bypasses security.
+
+**Files**
+| File | Role |
+|---|---|
+| `lib/billing/types.ts`, `provider.ts` | Contract and provider selection |
+| `lib/billing/razorpay.ts` | Real API calls + `verifySignature` |
+| `lib/billing/fake.ts` | Fake provider + signed event builder |
+| `lib/billing/webhook.ts` | The idempotent handler (read this one twice) |
+| `lib/billing/downgrade.ts`, `grace.ts`, `plan-map.ts` | Rules, grace job, id mapping |
+| `lib/email/outbox.ts`, `billing-templates.ts` | Outbox and emails |
+| `app/api/webhooks/razorpay/route.ts`, `app/api/cron/billing/route.ts` | HTTP entry points |
+| `app/dashboard/billing/*` | Billing page, actions, fake console |
+| `scripts/setup-razorpay-plans.ts` | Creates Pro/Team plans at Razorpay |
+| `prisma/migrations/…_billing`, `…_billing_overdue_fn` | Tables, RLS, SQL function |
+| `tests/billing/*` | 22 tests |
+
+**Problems and fixes**
+| # | Problem | Fix |
+|---|---|---|
+| 23 | Circular import (provider imported fake, fake imported provider) | Moved the shared contract/helpers into `lib/billing/types.ts` |
+| 24 | The webhook has no logged-in user, yet row-level security needs an organisation | The organisation id is stored in the subscription `notes` at checkout and comes back (signed) in every webhook; the handler runs `withTenant` for that org, and then requires the subscription row to exist *in that org* |
+| 25 | The cron job needs to see all tenants' overdue subscriptions | A narrow SECURITY DEFINER SQL function instead of weakening the policy |
+| 26 | Returning early from a transaction commits it | Applied the "check first, change after" order again (seat check earlier, idempotency gate here) |
+
+**Honest limitations**
+- The Razorpay calls are written from their public docs and covered by the fake provider and unit tests, but have not been exercised against the real Razorpay API in this session. Use test mode keys, run the setup script, and try the real flow with a tunnel or after deploying (steps in `docs/00-your-tasks.md`).
+- A paid-to-paid change relies on Razorpay accepting `schedule_change_at`; check their docs for plan-change rules (same billing period, etc.) when testing.
+- Refunds, invoices, tax/GST and proration are out of scope. Receipts are simple emails.
+- Webhook payload bodies are stored (JSON) for debugging and may contain customer details; add a retention policy before real customers.
+- The SECURITY DEFINER function needs the migration role to bypass row-level security (superuser or BYPASSRLS).
+
+**Checked by:** typecheck, lint, 104 tests (22 new). I also switched the duplicate-event check off: the two "delivered more than once" tests failed, then passed again once restored.
+
+---
+
+## 10. What is next Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.

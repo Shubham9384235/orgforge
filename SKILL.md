@@ -107,6 +107,35 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
   A:
   (hint: changing one number; typos; tests)
 
+## Part 6: Billing and webhooks
+- Q: A payment webhook is delivered three times. What exactly happens in your system, and why does the user only get charged once? (PDF question 1: show the code path)
+  A:
+  (hint: signature -> INSERT event id ON CONFLICT DO NOTHING in a transaction -> 0 rows = duplicate; also Payment.providerPaymentId unique)
+- Q: Two copies of the same webhook arrive at the exact same moment. What stops both from being applied?
+  A:
+  (hint: the second INSERT waits for the first transaction; what if the first rolls back?)
+- Q: Why must the signature be checked against the RAW body and compared with timingSafeEqual?
+  A:
+  (hint: re-serialised JSON can differ; timing attacks)
+- Q: A customer downgrades mid-cycle. Walk me through every record that changes, and when. (PDF question 3)
+  A:
+  (hint: request time vs. next charged webhook; Subscription, Organization, Payment, AuditLog, EmailOutbox, WebhookEvent)
+- Q: Why doesn't the plan change when the customer returns from the payment page?
+  A:
+  (hint: anyone can open that URL; who actually knows money arrived?)
+- Q: An old "activated" webhook arrives after a newer "charged" one. How do you avoid going backwards?
+  A:
+  (hint: lastEventAt and the provider's timestamp)
+- Q: Why an email outbox instead of sending the receipt inside the webhook handler?
+  A:
+  (hint: what if the email service is down? what if the database change then rolls back?)
+- Q: Why do we answer 500 on our own errors but 200 for duplicates and ignored events?
+  A:
+  (hint: what does Razorpay do with each answer?)
+- Q: Why a provider interface and a fake provider?
+  A:
+  (hint: tests without network; swapping Stripe later; developing without an account)
+
 ---
 
 # 1. What this project is

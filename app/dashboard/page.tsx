@@ -167,6 +167,12 @@ export default async function DashboardPage({
             className="inline-block rounded bg-black px-4 py-2 text-white"
           >
             Open projects
+          </Link>{" "}
+          <Link
+            href="/dashboard/billing"
+            className="inline-block rounded border px-4 py-2"
+          >
+            Billing
           </Link>
           {/* Dev-only plan switch (see dev-actions.ts); hidden in production
               and for roles without billing rights. */}

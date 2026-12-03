@@ -129,3 +129,40 @@ Built: Free/Pro/Team limits, Projects + Notes, usage bars, seat limits, CSV expo
 8. Read the Part 5 section of `docs/04-build-journal.md`, answer the Part 5 questions in `SKILL.md`.
 
 **Coming next:** Part 6 = payments with Razorpay (needs your test keys). I will give you exact steps when we start.
+
+---
+
+## Part 6: Billing (DONE by me; works WITHOUT any account via the fake provider)
+
+**Step 1: try it with the fake payment provider (no account, 10 minutes)**
+1. Restart `npm run dev`. Log in as the owner of an organisation. Dashboard -> **Billing**.
+2. Click **Subscribe** under Pro. You land on the **Fake payment provider** page. Notice your plan is still Free: coming back from a payment page proves nothing.
+3. Press **1. Customer pays**. Go back to Billing: plan is **Pro**, status active, one payment in the history. (That ran the real webhook code.)
+4. **Delivered many times:** go to `npm test` and read the "delivered 3 times" and "20 times at the same instant" tests. (Optional: run only them with `npx vitest run tests/billing/webhook.test.ts`.)
+5. On Billing click **Upgrade** on Team, then on the fake page press **2. Next billing cycle charges**: plan becomes Team.
+6. Click **Downgrade** on Pro: it says "scheduled for the end of the period" and your plan stays Team. Press **2. Next billing cycle** again: now it becomes Pro. (That is PDF question 3.)
+7. Make the downgrade fail on purpose: with Pro, invite people until you have 3+ seats, then try Downgrade to Free or Cancel. You get a message telling you what to remove.
+8. Press **3. A payment fails**: Billing shows "Last payment failed, features stay until ...". **1/2** again clears it. **4** or **5** drops you to Free.
+9. Open `npm run db:studio`: look at the tables `WebhookEvent`, `Payment`, `EmailOutbox`, `Subscription`, `AuditLog`.
+
+**Step 2: connect real Razorpay in TEST mode (do when ready; no real money)**
+1. Sign up at https://razorpay.com. In the dashboard make sure the switch at the top says **Test Mode**.
+2. **Settings -> API Keys -> Generate Test Key.** Copy the Key Id (`rzp_test_...`) and the Key Secret (shown once).
+3. Put them in your `.env` (NOT `.env.example`, remember the Resend lesson):
+   ```
+   RAZORPAY_KEY_ID="rzp_test_..."
+   RAZORPAY_KEY_SECRET="..."
+   ```
+4. Create the plans in your account and copy the two printed lines into `.env`:
+   ```powershell
+   npm run billing:setup-plans
+   ```
+5. Webhooks need a **public URL**, which `localhost` is not. Two options:
+   - **Easiest: wait for Part 8** (deploy), then use the deployed URL.
+   - **Now:** use a tunnel such as `ngrok http 3000` (free account) which gives you `https://something.ngrok-free.app`. I will not install it for you.
+6. In Razorpay: **Settings -> Webhooks -> Add New Webhook.** URL = `<public url>/api/webhooks/razorpay`. Choose a secret (any long random text) and put the SAME text in `.env` as `RAZORPAY_WEBHOOK_SECRET="..."`. Tick the events: `subscription.activated`, `.charged`, `.pending`, `.halted`, `.cancelled`, `.completed`, `.updated`, `.resumed`.
+7. Restart `npm run dev`. The fake console disappears (real keys are used). Subscribe to Pro; pay with Razorpay's test card (their docs list test card numbers, e.g. search "Razorpay test card"). Watch the webhook arrive and the plan change.
+8. Tell me what happens, or paste errors (never paste the secrets). Razorpay's real behaviour for plan changes has details I could not test from here.
+
+**Step 3: learn**
+Read the Part 6 section of `docs/04-build-journal.md` (it contains the full answers to PDF questions 1 and 3), then answer the Part 6 questions in `SKILL.md`. These are the answers interviewers will actually ask.

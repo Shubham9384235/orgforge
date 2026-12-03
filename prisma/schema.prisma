@@ -56,6 +56,8 @@ model Organization {
   projects      Project[]
   notes         Note[]
   usageCounters UsageCounter[]
+  subscription  Subscription?
+  payments      Payment[]
 }
 
 // Links a User to an Organization with a Role ("Asha is ADMIN of Acme").
@@ -135,6 +137,76 @@ model UsageCounter {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@id([organizationId, metric, periodStart])
+}
+
+// ---------------------------------------------------------------------------
+// BILLING (Part 6)
+// ---------------------------------------------------------------------------
+
+// The paid subscription of an organisation (at most one). The organisation's
+// real plan lives in Organization.planKey; this row mirrors what the payment
+// provider (Razorpay) told us. Tenant table.
+model Subscription {
+  id                 String       @id @default(cuid())
+  organizationId     String       @unique // one subscription per organisation
+  providerSubId      String       @unique // Razorpay's id, e.g. "sub_Abc123"
+  planKey            String // plan the provider is currently billing
+  status             String // created | active | past_due | halted | cancelled
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean      @default(false) // user cancelled; ends at period end
+  pendingPlanKey     String? // a plan change requested but not yet confirmed by the provider
+  pendingChangeAt    String? // "now" (upgrade) or "cycle_end" (downgrade)
+  graceEndsAt        DateTime? // payment failed: paid features stay until this moment
+  lastEventAt        DateTime? // time of the newest webhook applied (to ignore stale/out-of-order ones)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+// One successful charge (shown as "payment history"). Tenant table.
+model Payment {
+  id                String       @id @default(cuid())
+  organizationId    String
+  providerPaymentId String       @unique // makes recording a payment idempotent
+  amount            Int // in paise (1 rupee = 100 paise): never store money as decimals/floats
+  currency          String
+  status            String
+  createdAt         DateTime     @default(now())
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+}
+
+// Every webhook we have received. The UNIQUE providerEventId is what makes
+// processing idempotent: the same event delivered twice cannot be recorded
+// (and therefore cannot be applied) twice. System table: not per-tenant.
+model WebhookEvent {
+  id              String    @id @default(cuid())
+  providerEventId String    @unique
+  type            String
+  payload         Json
+  outcome         String // applied | ignored_stale | ignored_unknown | ignored_type
+  receivedAt      DateTime  @default(now())
+  processedAt     DateTime?
+}
+
+// Emails waiting to be sent ("outbox pattern"). A row is written in the SAME
+// transaction as the business change, so an email is never lost and never sent
+// for a change that rolled back. A worker sends them and retries failures.
+// System table: not per-tenant.
+model EmailOutbox {
+  id            String   @id @default(cuid())
+  to            String
+  subject       String
+  html          String
+  status        String   @default("pending") // pending | sending | sent | failed
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastError     String?
+  createdAt     DateTime @default(now())
+
+  @@index([status, nextAttemptAt])
 }
 
 // A note inside a project. Tenant table: note the organizationId is stored on
