@@ -34,3 +34,42 @@ jobs:
       - run: npm run lint # style / common-mistake check
       - run: npm run typecheck # TypeScript type check
       - run: npm test # run all tests (including tenant isolation)
+
+  # (Week 5) End-to-end: a real browser clicks through the whole user journey
+  # (sign up -> org -> invite -> limit -> upgrade with the fake provider -> audit).
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: orgforge
+          POSTGRES_PASSWORD: orgforge
+          POSTGRES_DB: orgforge
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U orgforge"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://orgforge_app:orgforge_app@localhost:5432/orgforge
+      DATABASE_ADMIN_URL: postgresql://orgforge:orgforge@localhost:5432/orgforge
+      # A throw-away secret for signing test sessions; not a real secret.
+      AUTH_SECRET: ci-only-not-a-real-secret-0123456789abcdef
+      AUTH_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx playwright install --with-deps chromium # the browser Playwright drives
+      - run: npm run test:e2e # starts the dev server itself (see playwright.config.ts)
+      # When it fails, keep the report with screenshots and a step-by-step trace.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

@@ -180,3 +180,12 @@ Then restart `npm run dev` and try:
 3. **Rate limit (login):** on `/login` type a wrong password 11 times for one email. The 11th time the message changes to "Too many attempts". (Wait 15 minutes, or run `docker exec project1-db-1 psql -U orgforge -d orgforge -c 'DELETE FROM "RateLimit";'` to reset.)
 4. **Security headers:** in Chrome press F12 -> Network -> click the `login` request -> Response Headers: you should see `Content-Security-Policy`, `X-Frame-Options`, etc. If any page looks broken (missing styles or scripts), look at the Console for "Refused to ..." messages and tell me.
 5. **Learn:** read section 10 of `docs/04-build-journal.md`, then answer the Part 7 questions in `SKILL.md`.
+
+## Week 5 (part 1): seed data, benchmark, end-to-end test (DONE by me)
+
+No accounts needed. Try:
+1. **Seed data:** `npm run db:seed` (already run once on your database). Log in as `seed@orgforge.local` / `seed-password-123`, switch between "Seed Org 1/2/3", open a project: it says "Showing the latest 50 of 1000 notes".
+2. **Benchmark:** `npm run bench:notes` (about 1 minute). Compare your numbers with the table in section 11.2 of `docs/04-build-journal.md`. Yours will differ a little; that is normal.
+3. **End-to-end test:** stop your own `npm run dev` first (or leave it: the test reuses a running server), then `npm run test:e2e`. Want to WATCH the browser click through? `npx playwright test --headed`.
+4. **GitHub:** after my push, open the Actions tab. There are now two jobs: `checks` and `e2e`. Tell me if `e2e` is red.
+5. **Learn:** read section 11 of the journal and answer the Week 5 questions in `SKILL.md`.

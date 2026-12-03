@@ -462,5 +462,53 @@ The rules are pure functions (`whyCannotRemove`, `whyCannotChangeRole` in `lib/m
 
 ---
 
-## 11. What is next
-Part 8: deploy (Vercel + Neon), connect real Razorpay test mode with the deployed webhook URL, demo video, measurements (k6, coverage), README and final SKILL.md sections.
+## 11. Week 5 (part 1): seed data, a measurement, and the end-to-end test
+
+Before deploying I closed two gaps from the build plan: the seed script (Week 2) and the Playwright journey test (Week 4, milestone M4).
+
+### 11.1 Seed script (`npm run db:seed`, `scripts/seed.ts`)
+- It creates the user `seed@orgforge.local` (password `seed-password-123`, development only) and 3 organisations on the Team plan. Each organisation gets 10 projects and 10,000 notes, with timestamps spread over 90 days. That is 30,000 notes in about 11 seconds.
+- **Safe to re-run:** it deletes only organisations whose id starts with `seed-org-`, then recreates them. Running it twice still leaves exactly 30,000 seed notes (checked).
+- It uses the admin connection, because inserting into several organisations at once is exactly what the restricted app role must not be able to do. It refuses to run when `NODE_ENV=production`.
+- Rows are inserted in batches of 2,000 (`createMany`), not one by one: about 15 statements instead of 30,000.
+
+### 11.2 Measuring the index (`npm run bench:notes`, `scripts/bench-notes.ts`)
+The plan asked for "p95 before/after a composite index". Instead of installing k6, the script times the **real** query path (restricted role, `withTenant`, row-level security included) 300 times per case after 30 warm-up runs, under three index setups. It always restores the real schema at the end.
+
+On the seeded data (10,000 notes in the measured organisation, 30,000 in the table, Docker Postgres on a laptop):
+
+| Setup | Q1 "latest 50 notes in the org" p50 / p95 | Q2 "latest 50 notes of one project" p50 / p95 |
+|---|---|---|
+| A: primary key only | 17.5 / 20.3 ms | 14.2 / 16.3 ms |
+| B: our index `(organizationId, createdAt DESC, id)` | 9.5 / 11.3 ms | 8.8 / 10.4 ms |
+| C: B + `(organizationId, projectId, createdAt DESC)` | 9.0 / 11.6 ms | 8.7 / 10.7 ms |
+
+**What it means:**
+- The existing composite index cuts p95 by about 45% (20.3 → 11.3 ms).
+- The extra project-level index (C) brought **no measurable gain** at this size, so I did **not** add it. An index you don't need still slows every insert.
+- About 9 ms is a floor that indexes cannot remove: the transaction (`BEGIN`, `set_config`, query, `COMMIT`) costs several round-trips. At larger data sizes the gap between A and B grows, because a scan grows with the table and an index lookup barely does.
+- These are laptop numbers, not production numbers. The same script can run against Neon after deploying.
+
+**Fix found while doing this:** the project page loaded **every** note of a project. With 1,000 notes in one project that is a big page. It now shows the newest 50 and "Showing the latest 50 of N notes"; the CSV export still has everything.
+
+### 11.3 End-to-end test (`npm run test:e2e`, `e2e/journey.spec.ts`)
+Playwright drives a real Chromium through the whole journey: sign up → create an organisation → invite a teammate → create 3 projects and see the 4th refused ("plan limit of 3") → subscribe to Pro on the fake provider → "customer pays" → the plan is Pro → the 4th project now works → the audit log shows "Org: created" and "Plan: changed". It passes locally in about 30 seconds.
+- It runs against the **dev** server on purpose: the fake payment provider exists only outside production.
+- Each run uses a new email and its own `x-forwarded-for` value, so the Part 7 sign-up limit (5 per hour per IP) never blocks repeated runs. The limiter only uses that header as a label.
+- CI has a new `e2e` job with its own Postgres. It installs Chromium and uploads the Playwright report (screenshots and trace) if the test fails.
+
+### Problems and decisions
+| # | What happened | Fix / decision |
+|---|---|---|
+| 32 | The first e2e run failed on `getByRole("alert")`: Next.js adds a hidden "route announcer" that also has `role="alert"` | Match the error text instead (`getByText(/plan limit of 3/)`). The app itself was right |
+| 33 | The e2e run showed the browser tab title "Create Next App", left over from the scaffold | The title is now "OrgForge" |
+| 34 | The first Playwright run could not find the browser: `playwright install chromium` downloads two parts (the full browser and a "headless shell"), and the second was still downloading | Waited for the download to finish |
+| 35 | k6 would need another tool installed | A Node script that times the real query path, with p50/p95 and fixed warm-up |
+| 36 | The composite index for project lists did not help at this size | Not added. Measured, not guessed |
+
+**Checked by:** lint, typecheck, 146 Vitest tests, 1 Playwright journey (passes locally), and running the seed script twice.
+
+---
+
+## 12. What is next
+Deploy to Vercel + Neon, connect real Razorpay test mode with the deployed webhook URL, a demo video, the remaining measurements (test coverage, clone-to-run time), the README, and the final SKILL.md sections.

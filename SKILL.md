@@ -168,6 +168,26 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
   A:
   (hint: an organisation with no owner; rule functions plus tests)
 
+## Week 5: Seed data, measuring, end-to-end tests
+- Q: Why measure p95 instead of the average?
+  A:
+  (hint: the slow tail is what users complain about; one slow request in 20)
+- Q: The index cut p95 from about 20 ms to 11 ms. Why doesn't it get closer to 0, and why would the gap grow with more data?
+  A:
+  (hint: transaction round-trips; a scan grows with the table, an index lookup barely does)
+- Q: The second composite index did not help. Why not just add it anyway?
+  A:
+  (hint: every insert must update every index; measure, don't guess)
+- Q: Why does the seed script use the admin connection, and why is it safe to run twice?
+  A:
+  (hint: one script writing into many organisations; the "seed-org-" prefix)
+- Q: What can an end-to-end test catch that the 146 Vitest tests cannot? What does it cost?
+  A:
+  (hint: pieces working together, real browser, real forms; slower, flakier, needs a browser)
+- Q: Why does the e2e test send its own x-forwarded-for header?
+  A:
+  (hint: the sign-up rate limit from Part 7)
+
 ---
 
 # 1. What this project is
@@ -195,6 +215,7 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
 # 6. Numbers I measured
 | Metric | Before | After | How I measured it |
 |---|---|---|---|
+| p95 "latest 50 notes" (10k notes/org, 30k total, laptop Docker) | 20.3 ms (no index) | 11.3 ms (composite index) | `npm run bench:notes`, 300 runs after 30 warm-up, real RLS path |
 
 # 7. Things that broke and how I fixed them
 1. Symptom:

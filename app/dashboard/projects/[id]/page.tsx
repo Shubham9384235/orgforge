@@ -26,7 +26,13 @@ export default async function ProjectPage({
   const project = await withTenant({ orgId: org.id, userId }, (tx) =>
     tx.project.findFirst({
       where: { id, organizationId: org.id },
-      include: { notes: { orderBy: { createdAt: "desc" } } },
+      include: {
+        // Only the newest 50: a project can hold thousands of notes and
+        // sending them all to the browser would be slow (Week 5 measurement).
+        // The full set is available through the CSV export.
+        notes: { orderBy: { createdAt: "desc" }, take: 50 },
+        _count: { select: { notes: true } },
+      },
     }),
   );
   // Not found OR belongs to another organisation (invisible to us): same answer.
@@ -75,7 +81,11 @@ export default async function ProjectPage({
       )}
 
       <div className="flex items-center justify-between text-sm">
-        <span className="text-gray-600">{project.notes.length} notes</span>
+        <span className="text-gray-600">
+          {project._count.notes > project.notes.length
+            ? `Showing the latest ${project.notes.length} of ${project._count.notes} notes`
+            : `${project._count.notes} notes`}
+        </span>
         {canExport ? (
           // Plain link: the browser downloads the file the route returns.
           <a className="underline" href={`/api/export/projects/${project.id}`}>
