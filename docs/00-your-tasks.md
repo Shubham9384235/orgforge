@@ -112,3 +112,20 @@ Important Resend rule: without your own verified domain, Resend only delivers to
 6. Optional: `npm run db:studio` and look at the `Invitation` table: the `tokenHash` column must NOT look like the token in your link.
 
 **Learn:** read the Part 4 section of `docs/04-build-journal.md`, then answer the Part 4 questions in `SKILL.md`.
+
+---
+
+## Part 5: Plans, limits and usage (DONE by me)
+Built: Free/Pro/Team limits, Projects + Notes, usage bars, seat limits, CSV export (Pro/Team only), dev plan switcher, 17 new tests.
+
+**You do:**
+1. Restart `npm run dev` (new database table and a regenerated client).
+2. Log in, open the dashboard: you should see a **Plan: Free** panel with bars for Seats, Projects, Notes. Click **Open projects**.
+3. **Hit the project limit on purpose:** create 3 projects (the 3rd turns the bar red), then try a 4th. You should see a red message about the Free plan limit. Delete one: the bar goes down and you can create again.
+4. **Hit the notes limit** is 100, which is a lot of clicking. Shortcut: open a project, add a few notes and watch the bar. (The automated test covers the full limit and the race.)
+5. **Feature flag:** on a project page, Free shows "CSV export is available on Pro and Team". On the dashboard use **Dev: switch plan** (only the owner sees it) and choose **Pro**. Now an "Export CSV" link appears; download it. Switch back to **Free** and type the export URL by hand in the browser; you should get "not included in your plan". That is the server-side check.
+6. **Seat limit:** on Free (2 people), with just you in the org, invite one person (fits). Invite a second different email: you should be refused with a seat message. Switch to Pro and it works.
+7. **Race proof (optional):** `npm test`. Find "20 simultaneous requests for 5 slots: exactly 5 succeed" in the output.
+8. Read the Part 5 section of `docs/04-build-journal.md`, answer the Part 5 questions in `SKILL.md`.
+
+**Coming next:** Part 6 = payments with Razorpay (needs your test keys). I will give you exact steps when we start.

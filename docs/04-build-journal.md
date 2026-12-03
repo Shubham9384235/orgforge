@@ -252,4 +252,72 @@ You asked for code comments in beginner language everywhere, including the login
 
 ---
 
-## 8. What is next Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.
+## 8. Part 5: Plans, feature flags and usage limits
+
+**Goal:** the three plans (Free / Pro / Team) really limit what an organisation can do, limits cannot be beaten by clicking fast, and the user can *see* how close they are.
+
+**What exists now**
+- `config/plans.ts`: the ONE file that says what each plan includes (seats, projects, notes per month, features). Everything else asks it.
+- A product to limit: Projects containing Notes (`/dashboard/projects`).
+- Three kinds of limit:
+  1. **Projects**: hard limit, total count.
+  2. **Notes**: monthly limit with a *soft* warning at 80% and a *hard* stop at 100%. A new month automatically starts a fresh counter row.
+  3. **Seats**: members plus pending invitations.
+- A feature flag: **CSV export** of a project's notes, only on Pro and Team.
+- A "Plan & usage" panel with progress bars (green / amber / red).
+- A dev-only plan switcher (so you can try all plans before real billing in Part 6).
+
+**The hard problem: the race.** Free allows 3 projects, you have 2. Two clicks arrive at once. A naive "count, then insert" lets both pass (both see 2) and you end with 4. Our fix is one atomic SQL statement:
+```
+INSERT ... ON CONFLICT DO UPDATE SET used = used + 1 WHERE used < limit RETURNING used
+```
+Postgres locks the counter row; the second request waits, sees the new number, its WHERE fails, no row is returned, and we refuse it. **A test fires 20 simultaneous requests at 5 free slots: exactly 5 succeed and the counter ends at exactly 100.**
+
+**The counter shares the transaction with the action.** `consume()` runs inside the same `withTenant` transaction as the insert. If the insert then fails, everything rolls back, so the counter never counts something that did not happen (also tested).
+
+**Seats use a different tool: an advisory lock.** Seats go up and down in several places, so instead of one counter we serialise seat changes per organisation with `pg_advisory_xact_lock`. Only one transaction at a time may hold the lock for an organisation; it is released automatically at commit. Inside the lock we count members + live invitations and compare with the plan.
+
+**Decisions**
+| Decision | Why |
+|---|---|
+| Plans in a code file, not the database | Reviewed in pull requests, type-checked, versioned with the code |
+| Unknown plan text means Free | Safe default: a typo can never grant a paid plan |
+| Counters per (org, metric, period) | A month rolling over is just a new row; no cron job needed to reset |
+| Deleting a project gives the slot back; deleting a note does not | Projects limit *how many exist*; notes limit *how many you create per month*, so delete-and-re-add cannot cheat |
+| Limit checks on the server, never only in the UI | Hiding a button is not security |
+| CSV export checks plan AND role on the server | Anyone can type the URL |
+| CSV cells starting with `= + - @` get an apostrophe | Stops "CSV injection": spreadsheets run such cells as formulas |
+| Seat check happens BEFORE claiming an invitation | A refusal must change nothing (returning from a transaction commits it) |
+| Dev plan switch refuses to run in production, owner only | Until Part 6 nothing else changes plans |
+
+**Files**
+| File | Role |
+|---|---|
+| `config/plans.ts` | Plan definitions, `getPlan`, `hasFeature` |
+| `lib/metering/usage.ts` | `consume`, `release`, `getUsage`, periods, `LimitError` |
+| `lib/metering/seats.ts` | Advisory lock, seats in use, seat limit |
+| `lib/metering/summary.ts` | Gathers numbers for the panel |
+| `components/usage-panel.tsx` | The progress-bar card |
+| `app/dashboard/projects/*` | Pages and actions for projects and notes |
+| `app/api/export/projects/[id]/route.ts` + `lib/csv.ts` | Gated CSV download |
+| `app/dashboard/dev-actions.ts` | Dev-only plan switch |
+| `prisma/migrations/…_usage_counter` | New table with row-level security |
+| `tests/metering/*` | 17 new tests |
+
+**Problems and fixes**
+| # | Problem | Fix |
+|---|---|---|
+| 19 | After adding the table, TypeScript said `usageCounter` does not exist | Prisma 7's migrate does not regenerate the client; ran `npx prisma generate` (CI already does) |
+| 20 | Returning "seat limit" from inside the accept transaction would have *committed* the claim of the invitation | Moved the seat check before the claim |
+| 21 | Concurrent accepts by an existing member would be reported as "seat limit" instead of "already used" | The seat check skips people who are already members |
+
+**Honest limitations**
+- Seats and usage are checked at invite/accept and create time; if an owner downgrades a plan while over the new limit, Part 6 must handle that (blocking the downgrade).
+- The dev plan switch is a stand-in; real plan changes arrive via payment webhooks in Part 6.
+- No UI yet to remove members (seats can only free up by cancelling invitations).
+
+**Checked by:** typecheck, lint, 82 tests (17 new), including the 20-way race.
+
+---
+
+## 9. What is next Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.

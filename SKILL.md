@@ -84,6 +84,29 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
   A:
   (hint: /login?next=https://evil.com)
 
+## Part 5: Plans, limits and metering
+- Q: Free allows 3 projects. Two requests arrive at the same instant when you have 2. Walk through exactly what happens, and why a naive "count then insert" fails.
+  A:
+  (hint: ONE statement: INSERT ... ON CONFLICT DO UPDATE ... WHERE used < limit; what does Postgres do to the second request?)
+- Q: Why does `consume()` run in the same transaction as the insert of the note?
+  A:
+  (hint: what if the insert fails after the counter went up?)
+- Q: Why are seats protected with an advisory lock instead of the same counter trick?
+  A:
+  (hint: seats change in several places and go up and down)
+- Q: Why does deleting a project give a slot back, but deleting a note does not give back monthly usage?
+  A:
+  (hint: "how many exist" vs "how many created this month"; think of cheating)
+- Q: The Export CSV link is hidden on the Free plan. Is that enough? What else protects it?
+  A:
+  (hint: type the URL by hand; where is the real check?)
+- Q: What is CSV injection and what does csvCell do about it?
+  A:
+  (hint: a note that starts with =)
+- Q: Why keep every plan limit in config/plans.ts only?
+  A:
+  (hint: changing one number; typos; tests)
+
 ---
 
 # 1. What this project is

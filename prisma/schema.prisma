@@ -43,18 +43,19 @@ model User {
 // The "tenant": a company/team that uses the product. All business data
 // belongs to exactly one organisation.
 model Organization {
-  id          String       @id @default(cuid())
-  name        String
-  slug        String       @unique // url-friendly id, e.g. "acme-corp-a1b2c3"
-  ownerId     String // user who created it
-  planKey     String       @default("free") // free | pro | team (see docs/01-PRD.md)
-  deletedAt   DateTime? // soft delete: set a date instead of removing the row
-  createdAt   DateTime     @default(now())
-  memberships Membership[]
-  invitations Invitation[]
-  auditLogs   AuditLog[]
-  projects    Project[]
-  notes       Note[]
+  id            String         @id @default(cuid())
+  name          String
+  slug          String         @unique // url-friendly id, e.g. "acme-corp-a1b2c3"
+  ownerId       String // user who created it
+  planKey       String         @default("free") // free | pro | team (see docs/01-PRD.md)
+  deletedAt     DateTime? // soft delete: set a date instead of removing the row
+  createdAt     DateTime       @default(now())
+  memberships   Membership[]
+  invitations   Invitation[]
+  auditLogs     AuditLog[]
+  projects      Project[]
+  notes         Note[]
+  usageCounters UsageCounter[]
 }
 
 // Links a User to an Organization with a Role ("Asha is ADMIN of Acme").
@@ -119,6 +120,21 @@ model Project {
   notes          Note[]
 
   @@index([organizationId, createdAt(sort: Desc)])
+}
+
+// How much of a metered resource an organisation has used (Part 5).
+// One row per (organisation, metric, period): e.g. ("org1", "notes", "2026-12-01") -> 37.
+// "projects" uses a fixed lifetime period; "notes" uses the first day of the month,
+// so the counter naturally "resets" when a new month starts a new row.
+// Tenant table (row-level security applies).
+model UsageCounter {
+  organizationId String
+  metric         String
+  periodStart    DateTime
+  used           Int          @default(0)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, metric, periodStart])
 }
 
 // A note inside a project. Tenant table: note the organizationId is stored on

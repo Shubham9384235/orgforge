@@ -11,6 +11,7 @@
  */
 import type { Invitation, Role } from "@prisma/client";
 import { generateInviteToken, hashToken } from "@/lib/invites/tokens";
+import { lockSeats, seatLimit, seatsInUse } from "@/lib/metering/seats";
 import { withInviteToken, withTenant } from "@/lib/tenancy/with-tenant";
 
 export const INVITE_TTL_HOURS = 72;
@@ -31,7 +32,7 @@ export function inviteStatus(
 /** Errors we expect and want to show nicely to the user. */
 export class InviteError extends Error {
   constructor(
-    public code: "already_member",
+    public code: "already_member" | "seat_limit",
     message: string,
   ) {
     super(message);
@@ -56,6 +57,9 @@ export async function createInvitation(opts: {
   const invitation = await withTenant(
     { orgId: opts.orgId, userId: opts.actorId },
     async (tx) => {
+      // Seat changes of one organisation happen one at a time (see seats.ts).
+      await lockSeats(tx, opts.orgId);
+
       // Do not invite someone who is already in the organisation.
       const alreadyMember = await tx.membership.findFirst({
         where: { organizationId: opts.orgId, user: { email: opts.email } },
@@ -78,6 +82,18 @@ export async function createInvitation(opts: {
         },
         data: { revokedAt: new Date() },
       });
+
+      // Plan limit: members + pending invitations must fit in the seats.
+      // (Checked AFTER cancelling the older invite to the same email, because
+      // that one no longer holds a seat.)
+      const limit = await seatLimit(tx, opts.orgId);
+      if (limit !== null && (await seatsInUse(tx, opts.orgId)) >= limit) {
+        // Throwing rolls the whole transaction back, including the cancel above.
+        throw new InviteError(
+          "seat_limit",
+          `Your plan allows ${limit} people (members and pending invitations). Upgrade to add more.`,
+        );
+      }
 
       const inv = await tx.invitation.create({
         data: {
@@ -156,7 +172,13 @@ export type AcceptResult =
   | { ok: true; orgId: string }
   | {
       ok: false;
-      reason: "not_found" | "wrong_email" | "accepted" | "revoked" | "expired";
+      reason:
+        | "not_found"
+        | "wrong_email"
+        | "accepted"
+        | "revoked"
+        | "expired"
+        | "seat_limit";
     };
 
 /**
@@ -193,6 +215,24 @@ export async function acceptInvitation(opts: {
   return withTenant(
     { orgId: inv.organizationId, userId: opts.userId },
     async (tx): Promise<AcceptResult> => {
+      // Seats first (BEFORE claiming, so a refusal changes nothing).
+      // The invitation itself holds a seat, so only the MEMBER count matters
+      // here; someone who is already a member needs no new seat.
+      await lockSeats(tx, inv.organizationId);
+      const alreadyIn = await tx.membership.findFirst({
+        where: { organizationId: inv.organizationId, userId: opts.userId },
+      });
+      const limit = await seatLimit(tx, inv.organizationId);
+      if (
+        !alreadyIn &&
+        limit !== null &&
+        (await tx.membership.count({
+          where: { organizationId: inv.organizationId },
+        })) >= limit
+      ) {
+        return { ok: false, reason: "seat_limit" };
+      }
+
       const claimed = await tx.invitation.updateMany({
         where: {
           id: inv.id,

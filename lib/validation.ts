@@ -39,5 +39,16 @@ export const inviteSchema = z.object({
   role: z.enum(["ADMIN", "MEMBER"], { message: "Pick a role" }),
 });
 
+/** Rules for creating a project. */
+export const projectSchema = z.object({
+  name: z.string().trim().min(1, "Project name is required").max(60),
+});
+
+/** Rules for adding a note. */
+export const noteSchema = z.object({
+  projectId: z.string().min(1),
+  body: z.string().trim().min(1, "Note cannot be empty").max(2000),
+});
+
 // A TypeScript type generated from the schema, so code and rules never drift apart.
 export type SignupInput = z.infer<typeof signupSchema>;

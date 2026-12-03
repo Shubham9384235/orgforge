@@ -20,6 +20,8 @@ const MESSAGES: Record<string, string> = {
   revoked: "This invitation was cancelled by an administrator.",
   expired: "This invitation has expired. Ask for a new one.",
   wrong_email: "This invitation was sent to a different email address.",
+  seat_limit:
+    "This organisation has reached its plan's member limit. Ask the owner to upgrade.",
 };
 
 export default async function InvitePage({

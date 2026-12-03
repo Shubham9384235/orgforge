@@ -12,6 +12,11 @@ import { getActiveOrg } from "@/lib/tenancy/active-org";
 import { withTenant, withUser } from "@/lib/tenancy/with-tenant";
 import { createOrganization, switchOrganization } from "./actions";
 import { inviteMember, revokeInvite } from "./team-actions";
+import Link from "next/link";
+import { UsagePanel } from "@/components/usage-panel";
+import { PLANS } from "@/config/plans";
+import { getUsageSummary } from "@/lib/metering/summary";
+import { devSetPlan } from "./dev-actions";
 
 export default async function DashboardPage({
   searchParams,
@@ -56,6 +61,15 @@ export default async function DashboardPage({
             }),
         )
       : [];
+
+  // Part 5: plan and usage numbers for the active organisation.
+  const summary = active
+    ? await getUsageSummary({
+        orgId: active.org.id,
+        userId: session.user.id,
+        planKey: active.org.planKey,
+      })
+    : null;
 
   // Part 4: may this user invite people? (one permission check, same function)
   const canInvite = !!active && can(active.role, "member:invite");
@@ -138,6 +152,46 @@ export default async function DashboardPage({
         <p className="text-gray-600">
           You are not in any organisation yet. Create one below.
         </p>
+      )}
+
+      {/* ---- Part 5: plan, usage and the product itself ---- */}
+      {active && summary && (
+        <>
+          <UsagePanel
+            planKey={active.org.planKey}
+            usage={summary.usage}
+            seats={summary.seats}
+          />
+          <Link
+            href="/dashboard/projects"
+            className="inline-block rounded bg-black px-4 py-2 text-white"
+          >
+            Open projects
+          </Link>
+          {/* Dev-only plan switch (see dev-actions.ts); hidden in production
+              and for roles without billing rights. */}
+          {process.env.NODE_ENV !== "production" &&
+            can(active.role, "billing:manage") && (
+              <form
+                action={devSetPlan}
+                className="flex flex-wrap items-center gap-2 text-sm"
+              >
+                <span className="text-gray-500">Dev: switch plan</span>
+                {Object.values(PLANS).map((p) => (
+                  <button
+                    key={p.key}
+                    name="plan"
+                    value={p.key}
+                    className={`rounded border px-2 py-1 ${
+                      p.key === active.org.planKey ? "bg-black text-white" : ""
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </form>
+            )}
+        </>
       )}
 
       {/* ---- Invite people (only for roles that may: Owner / Admin) ---- */}
