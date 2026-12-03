@@ -44,6 +44,26 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
   A:
   (hint: what if the server crashed between step 1 and step 2?)
 
+## Part 3: Tenant isolation
+- Q: A programmer forgets `where organizationId = ...` in one query. What stops a data leak? (PDF question 2: show the code path)
+  A:
+  (hint: database policies read app.org_id; trace withTenant -> set_config -> policy)
+- Q: Why must the app connect as a restricted role instead of the Docker superuser?
+  A:
+  (hint: what do superusers do with row-level security?)
+- Q: Why is `set_config(..., true)` set per transaction, and what could go wrong if it lasted for the whole connection?
+  A:
+  (hint: connections are reused by different requests)
+- Q: What do you see if you forget withTenant, and why is that the right default?
+  A:
+  (hint: NULL never equals anything; "fails safe" vs "fails open")
+- Q: Why does Membership have a different rule for reading than for writing?
+  A:
+  (hint: "which orgs am I in?" vs "make me OWNER of someone else's org")
+- Q: How do you know your isolation tests are not passing for the wrong reason?
+  A:
+  (hint: what happened when RLS was switched off on one table?)
+
 ---
 
 # 1. What this project is

@@ -7,9 +7,9 @@
  */
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
-import { prisma } from "@/lib/db";
 import { can } from "@/lib/rbac/permissions";
 import { getActiveOrg } from "@/lib/tenancy/active-org";
+import { withTenant, withUser } from "@/lib/tenancy/with-tenant";
 import { createOrganization, switchOrganization } from "./actions";
 
 export default async function DashboardPage({
@@ -24,24 +24,32 @@ export default async function DashboardPage({
   const { error } = await searchParams;
 
   // All orgs this user belongs to (for the switcher).
-  const memberships = await prisma.membership.findMany({
-    where: { userId: session.user.id, organization: { deletedAt: null } },
-    include: { organization: true },
-    orderBy: { createdAt: "asc" },
-  });
+  // withUser = "I am this user, no organisation chosen yet".
+  const memberships = await withUser(session.user.id, (tx) =>
+    tx.membership.findMany({
+      where: { userId: session.user.id, organization: { deletedAt: null } },
+      include: { organization: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  );
 
   // The org they are currently working in (null if they have none yet).
   const active = await getActiveOrg(session.user.id);
 
   // Member list: only load it if this role is allowed to see it.
-  // Note the `where: organizationId` - we only ever read the ACTIVE org's rows.
+  // withTenant = "I am this user, working inside THIS organisation": the
+  // database itself will refuse to return rows from any other organisation.
   const members =
     active && can(active.role, "org:view")
-      ? await prisma.membership.findMany({
-          where: { organizationId: active.org.id },
-          include: { user: { select: { name: true, email: true } } },
-          orderBy: { createdAt: "asc" },
-        })
+      ? await withTenant(
+          { orgId: active.org.id, userId: session.user.id },
+          (tx) =>
+            tx.membership.findMany({
+              where: { organizationId: active.org.id },
+              include: { user: { select: { name: true, email: true } } },
+              orderBy: { createdAt: "asc" },
+            }),
+        )
       : [];
 
   const card = "rounded border border-gray-300 p-4 space-y-3";

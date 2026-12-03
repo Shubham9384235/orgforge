@@ -53,6 +53,8 @@ model Organization {
   memberships Membership[]
   invitations Invitation[]
   auditLogs   AuditLog[]
+  projects    Project[]
+  notes       Note[]
 }
 
 // Links a User to an Organization with a Role ("Asha is ADMIN of Acme").
@@ -102,4 +104,35 @@ model AuditLog {
 
   // Fast "latest events for this org" queries.
   @@index([organizationId, createdAt(sort: Desc)])
+}
+
+// The thing tenants actually use (Part 5 adds limits and UI).
+// Added in Part 3 so tenant isolation has real business data to protect.
+// Tenant table.
+model Project {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  notes          Note[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+}
+
+// A note inside a project. Tenant table: note the organizationId is stored on
+// the note itself (not only reachable through the project) so the database can
+// check isolation with a simple rule on every table.
+model Note {
+  id             String       @id @default(cuid())
+  organizationId String
+  projectId      String
+  body           String
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc), id])
 }

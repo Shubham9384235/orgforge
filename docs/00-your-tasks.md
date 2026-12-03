@@ -65,3 +65,23 @@ Built: create an organisation, owner role, org switcher, member list, one `can()
 3. Try creating an org named "A" (one letter). You should see an error message.
 4. Optional: `npm run db:studio` and look at the `Organization`, `Membership` and `AuditLog` tables. Find your rows.
 5. Read `docs/04-build-journal.md`, then answer the Part 0, 1 and 2 questions in `SKILL.md` in your own words.
+
+---
+
+## Part 3: Tenant isolation (DONE by me)
+Built: database-level security (Postgres Row-Level Security) so one organisation can never see another's data, a restricted database login for the app, 34 attack tests, and CI that runs them against a real database.
+
+**You do:**
+1. **Restart the dev server** (stop `npm run dev` with Ctrl+C, run it again). `.env` changed: the app now logs in as the restricted `orgforge_app` role. Open http://localhost:3000/api/health: it should still say `{"status":"ok","db":"up"}`.
+2. Log in and check the dashboard still works: your orgs, switcher, members, creating a new org. (This proves the refactor did not break anything.)
+3. Run the tests yourself and read the output: `npm test`. Docker must be running.
+4. **Break it on purpose** (this is the best way to learn). Run each line separately:
+   ```powershell
+   docker exec project1-db-1 psql -U orgforge -d orgforge -c "ALTER TABLE \"Note\" DISABLE ROW LEVEL SECURITY;"
+   npm test
+   docker exec project1-db-1 psql -U orgforge -d orgforge -c "ALTER TABLE \"Note\" ENABLE ROW LEVEL SECURITY;"
+   npm test
+   ```
+   The first `npm test` should show failures on "Note"; the second should be all green. If it is not green at the end, tell me.
+5. Open https://github.com/Shubham9384235/orgforge/actions and check the latest run is green (CI now starts a database).
+6. Read the Part 3 section of `docs/04-build-journal.md`, then answer the Part 3 questions in `SKILL.md` (and finish any unanswered Part 0-2 ones).

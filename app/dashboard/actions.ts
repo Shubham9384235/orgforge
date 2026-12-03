@@ -7,14 +7,14 @@
  */
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
 import { createOrgSchema } from "@/lib/validation";
 import { ACTIVE_ORG_COOKIE } from "@/lib/tenancy/active-org";
+import { withTenant, withUser } from "@/lib/tenancy/with-tenant";
 
 // Same cookie settings every time we remember the chosen org.
 async function rememberActiveOrg(orgId: string) {
@@ -46,35 +46,36 @@ export async function createOrganization(formData: FormData) {
   //    between two orgs that have the same name).
   const slug = `${slugify(name) || "org"}-${randomBytes(3).toString("hex")}`;
 
-  // 4) Create everything in ONE transaction: either all three rows are saved
-  //    or none are. Otherwise a crash midway could leave an org with no owner.
-  const org = await prisma.$transaction(async (tx) => {
-    const created = await tx.organization.create({
-      data: { name, slug, ownerId: session.user.id },
+  // 4) (Part 3) We choose the new org's id OURSELVES, before it exists. Why?
+  //    The database rules only let you write rows of the "current" organisation,
+  //    so we declare the new org as current for this one transaction. That is
+  //    also what stops a user from adding themselves to someone else's org.
+  const orgId = randomUUID();
+
+  // 5) One transaction: either all three rows are saved or none are.
+  //    Otherwise a crash midway could leave an org with no owner.
+  await withTenant({ orgId, userId: session.user.id }, async (tx) => {
+    await tx.organization.create({
+      data: { id: orgId, name, slug, ownerId: session.user.id },
     });
     // The creator becomes OWNER.
     await tx.membership.create({
-      data: {
-        organizationId: created.id,
-        userId: session.user.id,
-        role: "OWNER",
-      },
+      data: { organizationId: orgId, userId: session.user.id, role: "OWNER" },
     });
     // Audit log: a permanent record of who did what.
     await tx.auditLog.create({
       data: {
-        organizationId: created.id,
+        organizationId: orgId,
         actorId: session.user.id,
         action: "org.created",
         targetType: "Organization",
-        targetId: created.id,
+        targetId: orgId,
       },
     });
-    return created;
   });
 
-  // 5) Make the new org the active one and reload the dashboard.
-  await rememberActiveOrg(org.id);
+  // 6) Make the new org the active one and reload the dashboard.
+  await rememberActiveOrg(orgId);
   redirect("/dashboard");
 }
 
@@ -87,13 +88,15 @@ export async function switchOrganization(formData: FormData) {
 
   // SECURITY: confirm the user is really a member before accepting the id.
   // Without this check, someone could post any org id and "enter" it.
-  const membership = await prisma.membership.findFirst({
-    where: {
-      userId: session.user.id,
-      organizationId: orgId,
-      organization: { deletedAt: null },
-    },
-  });
+  const membership = await withUser(session.user.id, (tx) =>
+    tx.membership.findFirst({
+      where: {
+        userId: session.user.id,
+        organizationId: orgId,
+        organization: { deletedAt: null },
+      },
+    }),
+  );
   if (membership) await rememberActiveOrg(orgId);
 
   redirect("/dashboard");

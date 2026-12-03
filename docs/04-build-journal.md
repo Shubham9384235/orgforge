@@ -142,6 +142,59 @@ You asked for code comments in beginner language everywhere, including the login
 
 ---
 
-## 6. What is next
-- Part 3: tenant isolation (scoped queries + Postgres Row-Level Security + a test that tries to break it). Answers PDF question 2.
+## 6. Part 3: Tenant isolation (the database refuses to leak)
+
+**Goal:** make it impossible for a user in Org A to read or change Org B's data, *even if a programmer forgets a filter*. This answers PDF interview question 2.
+
+**The problem in one picture.** Until now, safety depended on every query remembering `where organizationId = ...`. People forget. One forgotten filter in one page = one company sees another company's data. That is the worst bug a SaaS can have.
+
+**The solution: two locks instead of one**
+1. *Lock 1 (application):* queries go through `withTenant(...)`, which names the user and the organisation.
+2. *Lock 2 (database):* Postgres **Row-Level Security (RLS)**. Each tenant table has a rule: "a row is visible only if its `organizationId` equals the current organisation". The database enforces this itself.
+
+**How it works, step by step**
+1. A request starts. `withTenant({orgId, userId}, fn)` opens a database transaction.
+2. First thing inside it: `set_config('app.org_id', orgId, true)` and the same for `app.user_id`. The `true` means "only until this transaction ends", so identities cannot leak between requests.
+3. Our queries run. For every row, Postgres evaluates the policy `organizationId = current_setting('app.org_id')`. Rows of other organisations simply do not exist as far as this query is concerned.
+4. If someone forgets `withTenant`, the variable is unset, the policy compares to NULL, and the result is **zero rows**. Forgetting fails *safe*.
+
+**Files**
+| File | Role |
+|---|---|
+| `prisma/migrations/..._tenant_rls/migration.sql` | New tables Project and Note, the restricted `orgforge_app` role, and every RLS policy (hand-written SQL, heavily commented) |
+| `lib/tenancy/with-tenant.ts` | `withTenant` (user + org) and `withUser` (user only) |
+| `lib/tenancy/active-org.ts`, `app/dashboard/*` | Updated to use those helpers |
+| `tests/tenancy/isolation.test.ts` | 34 tests that attack every tenant table |
+| `.env` / `prisma.config.ts` | Two database logins: `DATABASE_URL` (restricted, used by the app) and `DATABASE_ADMIN_URL` (superuser, migrations and test setup only) |
+| `.github/workflows/ci.yml` | Now starts a real Postgres so these tests run on every push |
+
+**Key decisions**
+1. **A separate, restricted database login for the app.** *Trap I avoided:* Postgres superusers (and table owners, unless forced) **ignore RLS completely**. Our Docker user is a superuser, so the app connecting as it would make all the security rules decorative. The app now logs in as `orgforge_app`, which cannot bypass RLS. A test checks this (`rolsuper = false`, `rolbypassrls = false`).
+2. **Membership has special rules.** Before the app knows the active org it must ask "which orgs am I in?". So membership rows are *readable* by (current org) OR (my own user id), but *writable only inside the current org*. Without this split, a user could insert "I am OWNER of Org A" for any org. A test tries exactly that attack.
+3. **New orgs choose their id first.** To create an org the app declares the new id as "current" for that one transaction, so the write rule (`organizationId = current org`) passes legitimately, and only for that org.
+4. **`organizationId` is on every tenant table**, including Note (even though it could be derived through Project). It makes the policy one simple rule everywhere.
+5. **Tests use two connections.** An admin connection (ignores RLS) seeds and verifies; the app connection attacks. Without the admin connection, tests could not tell "blocked by RLS" from "row never existed".
+
+**What the tests do** (for each of Membership, Invitation, AuditLog, Project, Note): as user A, (a) list rows, only A's appear; (b) look up B's row by its exact id, not found; (c) update it, 0 rows changed; (d) delete it, 0 rows deleted and it still exists; (e) create a row for B, rejected; (f) with no context at all, zero rows. Plus the "add myself to someone else's org" attack and the role check.
+
+**Proving the tests are not fake:** I deliberately turned RLS **off** on the Note table; six tests failed immediately; I turned it back on and they passed again. A security test that cannot fail proves nothing.
+
+**Problems and fixes**
+| # | What went wrong / risk | Fix |
+|---|---|---|
+| 10 | The Docker database user is a superuser, which silently bypasses RLS | Created the restricted `orgforge_app` role and split the two URLs |
+| 11 | "Which orgs am I in?" could not work if membership was locked to one org | Split Membership policy into read (org OR own user) and write (org only) |
+| 12 | Prisma cannot generate RLS SQL | Generated the table SQL with `--create-only`, then appended the policies by hand before applying |
+| 13 | CI had no database, so the new tests would fail there | Added a Postgres service and `prisma migrate deploy` to the workflow |
+
+**Honest limitations (also go in SKILL.md section 10)**
+- The `Organization` and `User` tables are not under RLS (they are not "owned" by one tenant). Code must not list organizations carelessly; only read them through the user's memberships.
+- The restricted role has a dev-only password written in the migration. In production, set a strong one with `ALTER ROLE orgforge_app PASSWORD '...'`.
+- Developers must still use `withTenant`. If they do not, they get empty results (safe, but confusing). The tests and this journal exist to make that habit stick.
+
+**Checked by:** typecheck, lint, 43 tests green (34 of them are the isolation matrix).
+
+---
+
+## 7. What is next
 - Part 4: email invitations. Part 5: plans and usage limits. Part 6: Razorpay test payments and webhooks (PDF questions 1 and 3). Part 7: audit log UI and hardening. Part 8: deploy and demo video.
