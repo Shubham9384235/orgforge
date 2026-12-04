@@ -193,7 +193,9 @@ No accounts needed. Try:
 ## Week 5 (part 2): Deploy (IN PROGRESS: needs your accounts)
 
 Everything is in **`docs/05-deploy.md`**. In short:
-1. **Neon:** create the project (Singapore, Postgres 16), create the `orgforge_app` role with your own strong password, and write `.env.neon`. Then tell me "Neon ready" and I run the migrations and the safety check.
+1. ~~**Neon:**~~ **DONE.** Project `icy-unit-17301335` (Singapore, Postgres 18). I created the `orgforge_app` role, wrote `.env.neon` (git ignores it, so never commit or share it), applied all migrations, and `npm run db:check` passed on Neon.
+   - For Vercel's `DATABASE_URL`, open `.env.neon` and copy the value of the `DATABASE_URL` line (the one with `orgforge_app` and `-pooler`), without the quotes. Never use the `DATABASE_ADMIN_URL` line.
+   - You can see the tables in the Neon console under **Tables**.
 2. **Resend:** rotate the key (the old one was exposed).
 3. **Vercel:** import the GitHub repo, add the 5 environment variables, deploy, add `AUTH_URL`, redeploy. Then tell me the URL and I smoke-test it.
 4. **Razorpay test mode:** after the site is live.

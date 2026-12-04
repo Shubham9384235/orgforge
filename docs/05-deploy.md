@@ -13,7 +13,7 @@
 1. Go to https://neon.tech and sign up (GitHub login is easiest).
 2. Create a project:
    - Name: `orgforge`
-   - Postgres version: **16**
+   - Postgres version: **16** or newer (yours is 18; `db:check` confirmed it works)
    - Region: **AWS Asia Pacific (Singapore)**
 3. Neon creates a database `neondb` and an owner role `neondb_owner`. That owner is our **admin** role, used only for migrations from your computer and never by the website.
 4. **Create the restricted app role** (the one the website uses, so row-level security applies):

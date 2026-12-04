@@ -207,6 +207,15 @@ Rule: write each answer yourself, 2-4 lines, without copying. If you cannot, ask
 - Q: What does `npm run db:check` prove that the tests on your laptop cannot?
   A:
   (hint: a different database, different default roles; is the app role really unable to bypass RLS THERE?)
+- Q: Neon's one-click setup would have connected the app as `neondb_owner`. Everything would still have looked like it worked. What would actually have been broken, and how would you have noticed?
+  A:
+  (hint: the owner can bypass RLS, so tenant isolation is silently off; db:check fails "app role can NOT bypass RLS")
+- Q: The app uses Neon's pooled connection. Why would a plain `SET app.org_id = ...` be dangerous there, and why is our `set_config(..., true)` safe?
+  A:
+  (hint: transaction-mode pooling shares one connection between many requests; "true" = only for this transaction)
+- Q: Migrations use the direct (non-pooled) connection with the owner role. Why both choices?
+  A:
+  (hint: DDL needs owner rights; migrations hold locks and session state across several statements)
 
 ---
 

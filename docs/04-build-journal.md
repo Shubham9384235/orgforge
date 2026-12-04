@@ -556,5 +556,38 @@ The webhook route started sending queued emails without waiting (`processOutbox(
 
 ---
 
-## 13. What is next
-You create the Neon and Vercel accounts (`docs/05-deploy.md`). I run the migrations and `db:check` on Neon, then smoke-test the live URL. After that: real Razorpay test mode with the live webhook URL, a demo video, the remaining measurements (coverage, clone-to-run time), the README, and the final SKILL.md sections.
+## 13. Deploy (part 1): the Neon database
+
+**What happened:** you created the Neon project and ran Neon's ready-made "connect my app" prompt. I read Neon's instructions first and did NOT follow them as written:
+- `neon init` writes the connection string into `.env`. That would have replaced the local Docker database your dev server and tests use.
+- It gives the app the **owner** role (`neondb_owner`). The owner can bypass row-level security, so every organisation could see every other organisation's data. Our whole Part 3 design depends on the app using the restricted `orgforge_app` role.
+- It also adds `neon.ts`, two packages and agent add-ons the project does not need.
+
+**What I did instead:**
+1. Installed the official Neon CLI (`npm i -g neon`). You signed in through the browser (`neon login`), so no secret passed through the chat.
+2. Checked the project: region `aws-ap-southeast-1` (Singapore, correct), but **Postgres 18**, not 16. Neon cannot change the version of an existing project, and our migrations only use standard features, so we kept it. `db:check` below confirms it works.
+3. A one-off script fetched the owner's direct connection string with `neon cs`, created `orgforge_app` with a random 48-character password (`NOSUPERUSER NOBYPASSRLS`), and wrote `.env.neon`:
+   - the owner role on the direct host, for migrations;
+   - `orgforge_app` on the `-pooler` host, for the app.
+   The password went straight from the script into the file. It was never printed.
+4. `prisma migrate deploy` applied all 7 migrations to Neon.
+5. `npm run db:check` on Neon: **all checks pass**.
+   - The app role is not a superuser and cannot bypass RLS.
+   - RLS is on and forced on all 8 tenant tables.
+   - With no tenant chosen, the app role sees 0 rows.
+   - The admin role can bypass RLS (the billing cron function needs this).
+
+**Why the pooler is safe for us:** Neon's pooler (PgBouncer in "transaction mode") lends one real database connection to many requests, one transaction at a time. A setting made with plain `SET` would stay on that connection and leak to the next request, which might belong to a different organisation. Our `withTenant` uses `set_config(..., true)`, where `true` means "only for this transaction", so the tenant ID disappears when the transaction ends.
+
+### Problems and decisions
+| # | What happened | Fix / decision |
+|---|---|---|
+| 43 | Neon's setup prompt would overwrite `.env` and give the app the owner role | Used the Neon CLI only to read connection strings; created the restricted role ourselves |
+| 44 | The project is Postgres 18 (local Docker and CI use 16) | Kept it; `db:check` passes. Possible later step: move Docker and CI to 18 to match |
+| 45 | `getaddrinfo ENOTFOUND` the first time each new Neon host was used | Windows briefly cached the "not found" answer for the brand-new host name; a retry a few seconds later worked. Nothing to fix in the app |
+| 46 | Creating the role through Neon's dashboard or API would add it to `neon_superuser` | Created it with SQL (`CREATE ROLE ... NOBYPASSRLS`), as the guide says |
+
+---
+
+## 14. What is next
+You rotate the Resend key and set up Vercel (`docs/05-deploy.md`, Steps 2 and 3); I smoke-test the live URL. After that: real Razorpay test mode with the live webhook URL, a demo video, the remaining measurements (coverage, clone-to-run time), the README, and the final SKILL.md sections.
